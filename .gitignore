@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+
+/tmp
+
+*_templ.go
+
+notes.txt 
+plan.md 
+
+.DS_Store 
+.claude/settings.local.json
