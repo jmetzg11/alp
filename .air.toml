@@ -1,0 +1,10 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go tool templ generate && go build -o ./tmp/web ./cmd/web"
+  bin = "./tmp/web"
+  include_ext = ["go", "templ", "css", "js"]
+  exclude_dir = ["tmp", ".git"]
+  exclude_regex = ["_templ\\.go$"]
+  delay = 500
