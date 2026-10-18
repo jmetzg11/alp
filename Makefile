@@ -1,8 +1,30 @@
-.PHONY: run down check
+.PHONY: run down check migrate-up migrate-down migrate-status migration
 
-# Live-reloading dev server on http://localhost:4000
-run:
-	air
+# Export every variable in .env into the shell for the rest of the recipe line
+ENV := set -a; . ./.env; set +a;
+
+export GOOSE_DRIVER := postgres
+export GOOSE_MIGRATION_DIR := migrations
+
+# Apply pending migrations, then start the live-reloading server on http://localhost:4000
+run: migrate-up
+	$(ENV) air
+
+# Apply all pending migrations (already-applied ones are skipped)
+migrate-up:
+	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose up
+
+# Roll back the most recent migration. This hits the real Supabase data!
+migrate-down:
+	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose down
+
+# Show which migrations have been applied
+migrate-status:
+	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose status
+
+# Create a new SQL migration file: make migration name=create_tokens
+migration:
+	go tool goose create $(name) sql
 
 # Kill a stray server still holding port 4000
 down:
