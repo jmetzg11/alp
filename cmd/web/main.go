@@ -18,13 +18,13 @@ func main() {
 		logger: logger,
 	}
 
-	srv := &http.Server {
-		Addr: ":4000",
-		Handler: app.routes(),
-		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	srv := &http.Server{
+		Addr:              ":4000",
+		Handler:           app.routes(),
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 10 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
 	}
 
 	logger.Info("starting server", "addr", srv.Addr)
