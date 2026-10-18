@@ -13,5 +13,5 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /ping", ping)
 	mux.HandleFunc("GET /{$}", app.home)
 
-	return mux
+	return app.recoverPanic(app.logRequest(commonHeaders(mux)))
 }

@@ -21,3 +21,13 @@ main {
 	margin: 0 auto;
 	padding: var(--space);
 }
+
+/* HTMX indicators (its own injected styles are disabled for the CSP) */
+.htmx-indicator {
+	opacity: 0;
+	transition: opacity 200ms ease-in;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+	opacity: 1;
+}
