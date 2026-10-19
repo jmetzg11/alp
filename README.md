@@ -8,10 +8,10 @@ There are two separate logins:
 
 | | Who | What it's for |
 |---|---|---|
-| **alp sign-in** | Alp's staff | Gets them into the dashboard. Email and password with a session cookie. Nobody can sign up; an admin creates the accounts. |
+| **alp sign-in** | Me and Alp's staff | Gets them into the dashboard. HTTP Basic Auth with two shared logins (admin and Alp) from `ADMIN_NAME`/`ADMIN_PASS` and `ALP_NAME`/`ALP_PASS`. |
 | **Connect Instagram** | Alp's Instagram account, once | Gives alp permission to read the account's data. alp stores the token in `accounts`. |
 
-The Instagram token is how alp reads data from Meta. It never decides who can see the dashboard. Every page except `/login` requires an alp session.
+The Instagram token is how alp reads data from Meta. It never decides who can see the dashboard. Every route on the `protected` mux requires a login. Only `/ping` and `/static/` are public.
 
 ### Connect Instagram
 
@@ -48,7 +48,6 @@ Secrets go only in `.env` locally (it's gitignored) and in `fly secrets` in prod
 ## To do
 
 - [ ] **Choose the login type:** in the Graph API Explorer, using the dummy account, check whether collab posts created by a partner return views and likes (`/me/collaborative_media`). If they do, use Facebook Login.
-- [ ] **alp sign-in:** `users` table (bcrypt passwords), sessions stored in Postgres, `requireAuth` middleware, CSRF protection, login/logout pages, a command to create a user
 - [ ] **Meta app setup:** add the Instagram Login product, set the redirect URI, put `META_APP_ID`/`META_APP_SECRET` in `.env`
 - [ ] **Connect Instagram:** the redirect, the callback, the token exchanges, saving the token to `accounts`
 - [ ] **Token refresh** before the 60-day expiry
@@ -56,5 +55,4 @@ Secrets go only in `.env` locally (it's gitignored) and in `fly secrets` in prod
 - [ ] **Partnerships:** partners, categories, linking posts to partners, HTMX edit pages
 - [ ] **Partnership analytics:** totals per partner and per category
 - [ ] Add the Instagram CDN to the CSP `img-src`
-- [ ] Encrypt access tokens at rest
 - [ ] Deploy to Fly.io

@@ -14,10 +14,17 @@ import (
 type application struct {
 	logger *slog.Logger
 	db     *pgxpool.Pool
+	logins map[string]string
 }
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+	logins, err := loadLogins()
+	if err != nil {
+		logger.Error(err.Error())
+		os.Exit(1)
+	}
 
 	db, err := openDB(os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -29,6 +36,7 @@ func main() {
 	app := &application{
 		logger: logger,
 		db:     db,
+		logins: logins,
 	}
 
 	srv := &http.Server{
@@ -75,3 +83,19 @@ func openDB(dsn string) (*pgxpool.Pool, error) {
 
 	return pool, nil
 }
+
+func loadLogins() (map[string]string, error) {
+	logins := map[string]string{}
+
+	for _, prefix := range []string{"ADMIN", "ALP"} {
+		name := os.Getenv(prefix + "_NAME")
+		pass := os.Getenv(prefix + "_PASS")
+		if name == "" || pass == "" {
+			return nil, errors.New(prefix + "_NAME and " + prefix + "_PASS must be set in .env")
+		}
+		logins[name] = pass
+	}
+
+	return logins, nil
+}
+
