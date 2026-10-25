@@ -12,15 +12,15 @@ run: migrate-up
 
 # Apply all pending migrations (already-applied ones are skipped)
 migrate-up:
-	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose up
+	$(ENV) GOOSE_DBSTRING="$$SUPABASE_DATABASE_URL" go tool goose up
 
 # Roll back the most recent migration. This hits the real Supabase data!
 migrate-down:
-	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose down
+	$(ENV) GOOSE_DBSTRING="$$SUPABASE_DATABASE_URL" go tool goose down
 
 # Show which migrations have been applied
 migrate-status:
-	$(ENV) GOOSE_DBSTRING="$$DATABASE_URL" go tool goose status
+	$(ENV) GOOSE_DBSTRING="$$SUPABASE_DATABASE_URL" go tool goose status
 
 # Create a new SQL migration file: make migration name=create_tokens
 migration:

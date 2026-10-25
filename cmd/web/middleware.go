@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"fmt"
 	"net/http"
 )
@@ -26,19 +25,17 @@ func commonHeaders(next http.Handler) http.Handler {
 	})
 }
 
-func (app *application) basicAuth(next http.Handler) http.Handler {
+func (app *application) requireAuthentication(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name, pass, ok := r.BasicAuth()
-		if ok {
-			want, found := app.logins[name]
-			if found && subtle.ConstantTimeCompare([]byte(pass), []byte(want)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
+		if !app.isAuthenticated(r) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
 		}
 
-		w.Header().Set("WWW-Authenticate", `Basic realm="alp", charset="UTF-8"`)
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		// Don't let the browser cache pages that need a login
+		w.Header().Add("Cache-Control", "no-store")
+
+		next.ServeHTTP(w, r)
 	})
 }
 

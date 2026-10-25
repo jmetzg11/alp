@@ -22,6 +22,48 @@ main {
 	padding: var(--space);
 }
 
+/* Forms */
+form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space);
+}
+label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+}
+input {
+	font: inherit;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	color: var(--fg);
+}
+input:focus {
+	outline: 2px solid var(--accent);
+	outline-offset: -1px;
+}
+button {
+	font: inherit;
+	padding: 0.6rem 1rem;
+	border: 0;
+	border-radius: var(--radius);
+	background: var(--accent);
+	color: #fff;
+	cursor: pointer;
+}
+.form-error {
+	margin: 0;
+	padding: 0.6rem 0.75rem;
+	border-radius: var(--radius);
+	background: #fdecea;
+	color: #b42318;
+	font-size: 0.9rem;
+}
+
 /* HTMX indicators (its own injected styles are disabled for the CSP) */
 .htmx-indicator {
 	opacity: 0;

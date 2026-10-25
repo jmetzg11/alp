@@ -1,0 +1,23 @@
+package views
+
+templ Login(email, errMsg string) {
+	@Layout("Log in", "login.css") {
+		<div class="login">
+			<h1>alp</h1>
+			<form method="post" action="/login">
+				if errMsg != "" {
+					<p class="form-error">{ errMsg }</p>
+				}
+				<label>
+					Email
+					<input type="email" name="email" value={ email } autocomplete="email" required autofocus/>
+				</label>
+				<label>
+					Password
+					<input type="password" name="password" autocomplete="current-password" required/>
+				</label>
+				<button type="submit">Log in</button>
+			</form>
+		</div>
+	}
+}

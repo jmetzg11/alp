@@ -8,35 +8,46 @@ import (
 	"os"
 	"time"
 
+	"alp.jmetzg11/internal/models"
+	"github.com/alexedwards/scs/pgxstore"
+	"github.com/alexedwards/scs/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type application struct {
-	logger *slog.Logger
-	db     *pgxpool.Pool
-	logins map[string]string
+	logger         *slog.Logger
+	db             *pgxpool.Pool
+	users          *models.UserModel
+	sessionManager *scs.SessionManager
 }
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	logins, err := loadLogins()
-	if err != nil {
-		logger.Error(err.Error())
+	supabaseURL := os.Getenv("SUPABASE_URL")
+	supabaseKey := os.Getenv("SUPABASE_PUBLISHABLE_KEY")
+	if supabaseURL == "" || supabaseKey == "" {
+		logger.Error("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set in .env")
 		os.Exit(1)
 	}
 
-	db, err := openDB(os.Getenv("DATABASE_URL"))
+	db, err := openDB(os.Getenv("SUPABASE_DATABASE_URL"))
 	if err != nil {
 		logger.Error(err.Error())
 		os.Exit(1)
 	}
 	defer db.Close()
 
+	sessionManager := scs.New()
+	sessionManager.Store = pgxstore.New(db)
+	sessionManager.Lifetime = 7 * 24 * time.Hour
+	sessionManager.Cookie.Secure = true
+
 	app := &application{
-		logger: logger,
-		db:     db,
-		logins: logins,
+		logger:         logger,
+		db:             db,
+		users:          models.NewUserModel(supabaseURL, supabaseKey),
+		sessionManager: sessionManager,
 	}
 
 	srv := &http.Server{
@@ -57,7 +68,7 @@ func main() {
 
 func openDB(dsn string) (*pgxpool.Pool, error) {
 	if dsn == "" {
-		return nil, errors.New("DATABASE_URL is not set (copy .env.example to .env)")
+		return nil, errors.New("SUPABASE_DATABASE_URL is not set (copy .env.example to .env)")
 	}
 
 	cfg, err := pgxpool.ParseConfig(dsn)
@@ -83,19 +94,3 @@ func openDB(dsn string) (*pgxpool.Pool, error) {
 
 	return pool, nil
 }
-
-func loadLogins() (map[string]string, error) {
-	logins := map[string]string{}
-
-	for _, prefix := range []string{"ADMIN", "ALP"} {
-		name := os.Getenv(prefix + "_NAME")
-		pass := os.Getenv(prefix + "_PASS")
-		if name == "" || pass == "" {
-			return nil, errors.New(prefix + "_NAME and " + prefix + "_PASS must be set in .env")
-		}
-		logins[name] = pass
-	}
-
-	return logins, nil
-}
-

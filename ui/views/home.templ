@@ -1,8 +1,11 @@
 package views
 
 templ Home() {
-	@Layout("Dashboard") {
+	@Layout("Dashboard", "") {
 		<h1>alp</h1>
 		<p>Dashboard coming soon.</p>
+		<form method="post" action="/logout">
+			<button type="submit">Log out</button>
+		</form>
 	}
 }

@@ -10,12 +10,22 @@ func (app *application) routes() http.Handler {
 	// Every route on protected needs a login
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /{$}", app.home)
+	protected.HandleFunc("POST /logout", app.userLogoutPost)
 
-	// Public routes. "/" catches everything else and sends it through basicAuth.
+	// dynamic loads the session from the sessions table and saves it after the handler runs
+	dynamic := app.sessionManager.LoadAndSave
+
+	// Public routes. "/" catches everything else and sends it through requireAuthentication.
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(ui.Files))
 	mux.HandleFunc("GET /ping", ping)
-	mux.Handle("/", app.basicAuth(protected))
+	mux.Handle("GET /login", dynamic(http.HandlerFunc(app.userLogin)))
+	mux.Handle("POST /login", dynamic(http.HandlerFunc(app.userLoginPost)))
+	mux.Handle("/", dynamic(app.requireAuthentication(protected)))
 
-	return app.recoverPanic(app.logRequest(commonHeaders(mux)))
+	// Rejects POSTs that come from another site (CSRF), using the browser's
+	// Sec-Fetch-Site header, so forms don't need CSRF tokens
+	csrf := http.NewCrossOriginProtection()
+
+	return app.recoverPanic(app.logRequest(commonHeaders(csrf.Handler(mux))))
 }

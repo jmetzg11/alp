@@ -15,14 +15,16 @@ The Instagram token is how alp reads data from Meta. It never decides who can se
 
 ### Connect Instagram
 
-Collab metrics may require Instagram API with **Facebook Login**. Test this with the Graph API Explorer before building the login (see the to-do list). The steps below are for Instagram Login. The Facebook Login version works the same way but goes through a Facebook Page.
+Uses Instagram API with **Facebook Login**, because only that gets `collaborative_media` (collabs a partner creates and invites Alp to) and the `collaborators` field. The Instagram account must be Business or Creator and linked to a Facebook Page. Alp's is.
 
-1. alp redirects to `instagram.com/oauth/authorize` with the app ID, the redirect URI, the scopes (`instagram_business_basic`, `instagram_business_manage_insights`) and a random `state`.
-2. Instagram redirects back to `/auth/instagram/callback?code=...&state=...`.
-3. alp checks `state`, exchanges the `code` for a short-lived token (valid 1 hour), then exchanges that for a long-lived token (valid about 60 days).
-4. alp saves the token and its expiry in `accounts`, and refreshes the token before it expires.
+1. alp redirects to Facebook's OAuth dialog with the app ID, the redirect URI, the scopes (`instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`) and a random `state`.
+2. Facebook redirects back to `/auth/facebook/callback?code=...&state=...`.
+3. alp checks `state`, exchanges the `code` for a user token, then for a long-lived one (about 60 days).
+4. alp finds the Page and its linked Instagram account (`/me/accounts`, then `instagram_business_account`), and saves the Instagram ID and token in `accounts`.
 
-The Meta app stays in development mode. An Instagram account can connect once it has been invited as an Instagram tester in the Meta developer dashboard and has accepted the invite.
+The Meta app stays in development mode, so only Facebook users with a role on the app can log in. Whoever connects Alp's account must log in with a Facebook account that manages Alp's Page and be added as a tester on the app.
+
+A collab only shows up if it was posted on Instagram. Partners whose Instagram and Facebook aren't connected sometimes post Facebook-only.
 
 ### Partnerships
 
@@ -47,8 +49,9 @@ Secrets go only in `.env` locally (it's gitignored) and in `fly secrets` in prod
 
 ## To do
 
-- [ ] **Choose the login type:** in the Graph API Explorer, using the dummy account, check whether collab posts created by a partner return views and likes (`/me/collaborative_media`). If they do, use Facebook Login.
-- [ ] **Meta app setup:** add the Instagram Login product, set the redirect URI, put `META_APP_ID`/`META_APP_SECRET` in `.env`
+- [x] **Test account:** link the dummy Instagram to a test Facebook Page (steps in `notes.txt`)
+- [ ] **Meta app setup:** add the Facebook Login for Business product, set the redirect URI, put `META_APP_ID`/`META_APP_SECRET` in `.env`
+- [ ] **Check collab metrics:** in the Graph API Explorer, confirm `/{ig-user-id}/collaborative_media` returns views and likes for a collab the dummy account was invited to
 - [ ] **Connect Instagram:** the redirect, the callback, the token exchanges, saving the token to `accounts`
 - [ ] **Token refresh** before the 60-day expiry
 - [ ] **Posts page:** Alp's recent media with views and engagement
