@@ -4,8 +4,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
+	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
 	"alp.jmetzg11/ui/views"
 )
@@ -14,7 +17,70 @@ func ping(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("OK"))
 }
 
+// home is the dashboard. Each section loads its posts with HTMX when opened.
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
+	_, err := app.account(r)
+	if err != nil {
+		if errors.Is(err, models.ErrNoRecord) {
+			http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		} else {
+			app.serverError(w, r, err)
+		}
+		return
+	}
+
+	app.render(w, r, http.StatusOK, views.Home())
+}
+
+// posts is one section of the dashboard: the past 3 months of
+//   - all: the account's own posts
+//   - started: its own posts that have collaborators
+//   - invited: other accounts' posts it was invited to collaborate on
+func (app *application) posts(w http.ResponseWriter, r *http.Request) {
+	kind := r.PathValue("kind")
+	if kind != "all" && kind != "started" && kind != "invited" {
+		http.NotFound(w, r)
+		return
+	}
+
+	account, err := app.account(r)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	since := time.Now().AddDate(0, -3, 0)
+
+	var media []meta.Media
+	if kind == "invited" {
+		media, err = app.meta.CollaborativeMedia(account.IGUserID, account.AccessToken, since)
+	} else {
+		media, err = app.meta.Media(account.IGUserID, account.AccessToken, since)
+	}
+
+	// The section is a fragment inside the page, so show errors there instead
+	// of a bare 500 that HTMX would ignore
+	if errors.Is(err, meta.ErrInvalidToken) {
+		app.render(w, r, http.StatusOK, views.MediaError("The Instagram connection stopped working. Reconnect it in Settings."))
+		return
+	}
+	if err != nil {
+		app.logger.Error(err.Error(), "method", r.Method, "uri", r.URL.RequestURI())
+		app.render(w, r, http.StatusOK, views.MediaError("Couldn't load posts from Instagram. Try again in a minute."))
+		return
+	}
+
+	if kind == "started" {
+		media = slices.DeleteFunc(media, func(m meta.Media) bool {
+			return len(m.Collaborators.Data) == 0
+		})
+	}
+
+	app.render(w, r, http.StatusOK, views.MediaList(kind, media))
+}
+
+// settings shows the company's connected accounts and the Connect link.
+func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")
 
 	accounts, err := app.accounts.ForCompany(r.Context(), companyID)
@@ -26,7 +92,7 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	// Pop so the message shows once
 	flash := app.sessionManager.PopString(r.Context(), "flash")
 
-	app.render(w, r, http.StatusOK, views.Home(flash, accounts))
+	app.render(w, r, http.StatusOK, views.Settings(flash, accounts))
 }
 
 func (app *application) userLogin(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +189,7 @@ func (app *application) facebookCallback(w http.ResponseWriter, r *http.Request)
 	// The user clicked cancel in the dialog
 	if query.Get("error") != "" {
 		app.sessionManager.Put(r.Context(), "flash", "Instagram wasn't connected.")
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 		return
 	}
 
@@ -175,5 +241,5 @@ func (app *application) facebookCallback(w http.ResponseWriter, r *http.Request)
 		app.sessionManager.Put(r.Context(), "flash", "None of the Pages you picked have an Instagram professional account linked.")
 	}
 
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }

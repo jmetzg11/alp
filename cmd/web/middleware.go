@@ -6,10 +6,10 @@ import (
 )
 
 // csp is strict because everything is served from our own origin.
-// HTMX is vendored, so there are no CDNs. If we later show Instagram post
-// images, add their CDN to img-src.
+// HTMX is vendored, so there are no CDNs. The one exception is images:
+// Instagram post pictures come from Meta's CDNs.
 const csp = "default-src 'self'; " +
-	"img-src 'self' data:; " +
+	"img-src 'self' data: https://*.cdninstagram.com https://*.fbcdn.net; " +
 	"frame-ancestors 'none'; " +
 	"base-uri 'self'; " +
 	"form-action 'self'"

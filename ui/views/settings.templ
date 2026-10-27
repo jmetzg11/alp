@@ -1,0 +1,28 @@
+package views
+
+import "alp.jmetzg11/internal/models"
+
+// flash is a one-time message from the previous request, or ""
+templ Settings(flash string, accounts []models.Account) {
+	@Layout("Settings", "settings.css") {
+		@Nav("settings")
+		if flash != "" {
+			<p class="flash">{ flash }</p>
+		}
+		if len(accounts) == 0 {
+			<section class="connect">
+				<h2>Connect Instagram</h2>
+				<p>Log in with the Facebook account that manages your company's Page. Everyone at your company will then see its Instagram data.</p>
+				<a class="button" href="/auth/facebook">Connect Instagram</a>
+			</section>
+		} else {
+			<h2>Instagram accounts</h2>
+			<ul>
+				for _, a := range accounts {
+					<li>{ "@" + a.Username }</li>
+				}
+			</ul>
+			<a href="/auth/facebook">Connect another account</a>
+		}
+	}
+}

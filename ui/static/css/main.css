@@ -70,7 +70,26 @@ button.secondary:hover {
 /* Bar across the top of every logged-in page */
 .topbar {
 	display: flex;
-	justify-content: flex-end;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: calc(var(--space) * 1.5);
+	padding-bottom: var(--space);
+	border-bottom: 1px solid var(--border);
+}
+.topbar nav {
+	display: flex;
+	gap: calc(var(--space) * 1.25);
+}
+.topbar nav a {
+	color: var(--muted);
+	text-decoration: none;
+}
+.topbar nav a:hover,
+.topbar nav a.active {
+	color: var(--fg);
+}
+.topbar nav a.active {
+	font-weight: 600;
 }
 
 /* A link that looks like a button */

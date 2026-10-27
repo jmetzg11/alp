@@ -1,0 +1,91 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+
+	"alp.jmetzg11/internal/meta"
+)
+
+// MediaList is the inside of one home page section, sent back to HTMX.
+// kind is "all", "started" or "invited".
+templ MediaList(kind string, media []meta.Media) {
+	if len(media) == 0 {
+		<p class="empty">No posts in the past 3 months.</p>
+	} else {
+		<ul class="posts">
+			for _, m := range media {
+				<li class="post">
+					<a class="thumb" href={ templ.URL(m.Permalink) } target="_blank" rel="noopener">
+						if m.Image() != "" {
+							<img src={ m.Image() } alt="" loading="lazy"/>
+						}
+					</a>
+					<div class="post-body">
+						<p class="post-meta">
+							{ m.Timestamp.Format("Jan 2, 2006") } · { mediaLabel(m) }
+							if kind == "invited" {
+								· by { "@" + m.Username }
+							}
+						</p>
+						if m.Caption != "" {
+							<p class="caption">{ m.Caption }</p>
+						}
+						<dl class="metrics">
+							@metric("Likes", m.Likes())
+							@metric("Comments", m.Comments())
+							@metric("Views", m.TotalViewsCount)
+							@metric("Saves", m.SavedCount)
+							@metric("Shares", m.SharesCount)
+							@metric("Reposts", m.RepostsCount)
+						</dl>
+						if kind == "started" {
+							<ul class="collaborators">
+								for _, c := range m.Collaborators.Data {
+									<li>
+										{ "@" + c.Username }
+										<span class={ "status", strings.ToLower(c.InviteStatus) }>{ c.InviteStatus }</span>
+									</li>
+								}
+							</ul>
+						}
+					</div>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// MediaError replaces a section's posts when Instagram couldn't be reached.
+templ MediaError(msg string) {
+	<p class="form-error">{ msg }</p>
+}
+
+templ metric(name string, n *int) {
+	<div>
+		<dt>{ name }</dt>
+		<dd>{ count(n) }</dd>
+	</div>
+}
+
+// count shows a dash when Meta didn't send the number (hidden or not
+// available for this post), so it isn't mistaken for zero.
+func count(n *int) string {
+	if n == nil {
+		return "—"
+	}
+	return strconv.Itoa(*n)
+}
+
+func mediaLabel(m meta.Media) string {
+	switch {
+	case m.MediaProductType == "REELS":
+		return "Reel"
+	case m.MediaType == "CAROUSEL_ALBUM":
+		return "Carousel"
+	case m.MediaType == "VIDEO":
+		return "Video"
+	default:
+		return "Photo"
+	}
+}

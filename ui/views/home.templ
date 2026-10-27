@@ -1,32 +1,22 @@
 package views
 
-import "alp.jmetzg11/internal/models"
-
-// flash is a one-time message from the previous request, or ""
-templ Home(flash string, accounts []models.Account) {
+templ Home() {
 	@Layout("Dashboard", "home.css") {
-		<header class="topbar">
-			<form method="post" action="/logout">
-				<button type="submit" class="secondary">Log out</button>
-			</form>
-		</header>
-		if flash != "" {
-			<p class="flash">{ flash }</p>
-		}
-		if len(accounts) == 0 {
-			<section class="connect">
-				<h2>Connect Instagram</h2>
-				<p>Log in with the Facebook account that manages your company's Page. Everyone at your company will then see its Instagram data.</p>
-				<a class="button" href="/auth/facebook">Connect Instagram</a>
-			</section>
-		} else {
-			<h2>Instagram accounts</h2>
-			<ul>
-				for _, a := range accounts {
-					<li>{ "@" + a.Username }</li>
-				}
-			</ul>
-			<a href="/auth/facebook">Connect another account</a>
-		}
+		@Nav("home")
+		<p class="period">Past 3 months</p>
+		@section("all", "All posts")
+		@section("started", "Collabs I started")
+		@section("invited", "Collabs I was invited to")
 	}
+}
+
+// section is a collapsible list of posts. The first time it's opened, HTMX
+// fetches /posts/{kind} and puts the result in .results.
+templ section(kind, title string) {
+	<details class="section" hx-get={ "/posts/" + kind } hx-trigger="toggle once" hx-target="find .results">
+		<summary>{ title }</summary>
+		<div class="results">
+			<p class="empty">Loading…</p>
+		</div>
+	</details>
 }
