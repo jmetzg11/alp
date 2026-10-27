@@ -1,0 +1,13 @@
+.git
+.gitignore
+.air.toml
+.claude
+tmp
+README.md
+Dockerfile
+.dockerignore
+.env
+.env.*
+!.env.example
+notes.txt
+*_templ.go
