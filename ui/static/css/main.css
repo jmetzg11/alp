@@ -55,6 +55,43 @@ button {
 	color: #fff;
 	cursor: pointer;
 }
+/* A quieter button, e.g. Log out */
+button.secondary {
+	padding: 0.4rem 0.8rem;
+	background: transparent;
+	border: 1px solid var(--border);
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+button.secondary:hover {
+	color: var(--fg);
+}
+
+/* Bar across the top of every logged-in page */
+.topbar {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* A link that looks like a button */
+.button {
+	display: inline-block;
+	padding: 0.6rem 1rem;
+	border-radius: var(--radius);
+	background: var(--accent);
+	color: #fff;
+	text-decoration: none;
+}
+
+/* One-time message from the previous request */
+.flash {
+	padding: 0.6rem 0.75rem;
+	border-radius: var(--radius);
+	background: #e7f0ff;
+	color: var(--fg);
+	font-size: 0.9rem;
+}
+
 .form-error {
 	margin: 0;
 	padding: 0.6rem 0.75rem;

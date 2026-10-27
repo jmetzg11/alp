@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,7 +15,18 @@ func ping(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
-	app.render(w, r, http.StatusOK, views.Home())
+	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")
+
+	accounts, err := app.accounts.ForCompany(r.Context(), companyID)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	// Pop so the message shows once
+	flash := app.sessionManager.PopString(r.Context(), "flash")
+
+	app.render(w, r, http.StatusOK, views.Home(flash, accounts))
 }
 
 func (app *application) userLogin(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +58,18 @@ func (app *application) userLoginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Users are added to a company by hand in SQL. Without one there's nothing
+	// for them to see yet.
+	companyID, err := app.companies.ForUser(r.Context(), user.ID)
+	if err != nil {
+		if errors.Is(err, models.ErrNoRecord) {
+			app.render(w, r, http.StatusForbidden, views.Login(email, "This login isn't linked to a company yet"))
+		} else {
+			app.serverError(w, r, err)
+		}
+		return
+	}
+
 	// New token on login so an old session ID can't be reused (session fixation)
 	err = app.sessionManager.RenewToken(r.Context())
 	if err != nil {
@@ -56,6 +80,7 @@ func (app *application) userLoginPost(w http.ResponseWriter, r *http.Request) {
 	app.sessionManager.Put(r.Context(), "authenticatedUserID", user.ID)
 	app.sessionManager.Put(r.Context(), "email", user.Email)
 	app.sessionManager.Put(r.Context(), "role", user.Role)
+	app.sessionManager.Put(r.Context(), "companyID", companyID)
 
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
@@ -68,4 +93,87 @@ func (app *application) userLogoutPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// facebookLogin sends the user to Facebook to connect their Instagram account.
+// It's a GET link, not a form: the CSP's form-action 'self' would block a form
+// that redirects to facebook.com.
+func (app *application) facebookLogin(w http.ResponseWriter, r *http.Request) {
+	// Facebook sends state back to the callback. Checking it there proves the
+	// callback came from a login this user started, not a forged link.
+	state := rand.Text()
+	app.sessionManager.Put(r.Context(), "oauthState", state)
+
+	http.Redirect(w, r, app.meta.LoginURL(state), http.StatusSeeOther)
+}
+
+// facebookCallback is where Facebook redirects after the login dialog. It saves
+// every granted Page's Instagram account under the user's company, so everyone
+// at the company can see it.
+func (app *application) facebookCallback(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+
+	// Pop so each state works only once
+	state := app.sessionManager.PopString(r.Context(), "oauthState")
+	if state == "" || query.Get("state") != state {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+
+	// The user clicked cancel in the dialog
+	if query.Get("error") != "" {
+		app.sessionManager.Put(r.Context(), "flash", "Instagram wasn't connected.")
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+
+	shortToken, err := app.meta.ExchangeCode(query.Get("code"))
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	longToken, err := app.meta.LongLivedToken(shortToken)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	fbUserID, err := app.meta.Me(longToken)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	pages, err := app.meta.Pages(longToken)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")
+
+	connected := 0
+	for _, page := range pages {
+		if page.Instagram.ID == "" {
+			continue
+		}
+
+		err = app.accounts.Connect(r.Context(), companyID, fbUserID, page.ID, page.Instagram.ID, page.Instagram.Username, page.AccessToken)
+		if errors.Is(err, models.ErrAccountTaken) {
+			app.logger.Warn("instagram account belongs to another company", "ig_user_id", page.Instagram.ID, "company_id", companyID)
+			continue
+		}
+		if err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+		connected++
+	}
+
+	if connected == 0 {
+		app.sessionManager.Put(r.Context(), "flash", "None of the Pages you picked have an Instagram professional account linked.")
+	}
+
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

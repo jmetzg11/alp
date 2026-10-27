@@ -11,6 +11,8 @@ func (app *application) routes() http.Handler {
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /{$}", app.home)
 	protected.HandleFunc("POST /logout", app.userLogoutPost)
+	protected.HandleFunc("GET /auth/facebook", app.facebookLogin)
+	protected.HandleFunc("GET /auth/facebook/callback", app.facebookCallback)
 
 	// dynamic loads the session from the sessions table and saves it after the handler runs
 	dynamic := app.sessionManager.LoadAndSave

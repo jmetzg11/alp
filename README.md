@@ -12,13 +12,14 @@
 - [ ] `go mod tidy` (scs is still marked indirect)
 
 ### Connect Instagram
-- [ ] Migration: `user_accounts (user_id uuid, account_id)` join table; add `page_id` and `fb_user_id` to `accounts`; make `token_expires_at` nullable
+- [x] Migration: `companies` and `company_users`; add `company_id`, `page_id` and `fb_user_id` to `accounts`; make `token_expires_at` nullable
+- [x] `internal/meta`: Graph API client (v26.0) that sends `appsecret_proof` on every call
+- [x] `internal/models`: accounts (connect, list for company, all, get) and companies (company for user)
+- [x] `GET /auth/facebook`: save a random `state` in the session, redirect to the login dialog with `config_id`
+- [x] `GET /auth/facebook/callback`: check `state`, exchange the code, get a long-lived token, read `/me/accounts`, save each Page's Instagram account under the user's company
+- [x] Home: prompt to connect when the company has no accounts
+- [ ] Add each client login to its company in SQL (`company_users`)
 - [ ] Encrypt `accounts.access_token` at rest (AES-GCM with `TOKEN_KEY`)
-- [ ] `internal/meta`: Graph API client (v26.0) that sends `appsecret_proof` on every call
-- [ ] `internal/models/accounts.go`: upsert, link to user, list for user, get
-- [ ] `GET /auth/facebook`: save a random `state` in the session, redirect to the login dialog with `config_id`
-- [ ] `GET /auth/facebook/callback`: check `state`, exchange the code, get a long-lived token, read `/me/accounts`, save each Page's Instagram account with its Page token, link it to the user
-- [ ] Home: prompt to connect when the user has no linked accounts
 - [ ] Admins see every account and can switch between them
 - [ ] When a token is revoked (error 190), mark the account and prompt to reconnect
 

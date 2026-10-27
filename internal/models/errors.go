@@ -2,4 +2,8 @@ package models
 
 import "errors"
 
-var ErrInvalidCredentials = errors.New("models: invalid credentials")
+var (
+	ErrInvalidCredentials = errors.New("models: invalid credentials")
+	ErrNoRecord           = errors.New("models: no matching record found")
+	ErrAccountTaken       = errors.New("models: account belongs to another company")
+)

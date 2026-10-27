@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
 	"github.com/alexedwards/scs/pgxstore"
 	"github.com/alexedwards/scs/v2"
@@ -18,6 +19,9 @@ type application struct {
 	logger         *slog.Logger
 	db             *pgxpool.Pool
 	users          *models.UserModel
+	companies      *models.CompanyModel
+	accounts       *models.AccountModel
+	meta           *meta.Client
 	sessionManager *scs.SessionManager
 }
 
@@ -28,6 +32,15 @@ func main() {
 	supabaseKey := os.Getenv("SUPABASE_PUBLISHABLE_KEY")
 	if supabaseURL == "" || supabaseKey == "" {
 		logger.Error("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be set in .env")
+		os.Exit(1)
+	}
+
+	metaAppID := os.Getenv("META_APP_ID")
+	metaAppSecret := os.Getenv("META_APP_SECRET")
+	metaConfigID := os.Getenv("META_CONFIG_ID")
+	metaRedirectURL := os.Getenv("META_REDIRECT_URL")
+	if metaAppID == "" || metaAppSecret == "" || metaConfigID == "" || metaRedirectURL == "" {
+		logger.Error("META_APP_ID, META_APP_SECRET, META_CONFIG_ID and META_REDIRECT_URL must be set in .env")
 		os.Exit(1)
 	}
 
@@ -47,6 +60,9 @@ func main() {
 		logger:         logger,
 		db:             db,
 		users:          models.NewUserModel(supabaseURL, supabaseKey),
+		companies:      &models.CompanyModel{DB: db},
+		accounts:       &models.AccountModel{DB: db},
+		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),
 		sessionManager: sessionManager,
 	}
 
