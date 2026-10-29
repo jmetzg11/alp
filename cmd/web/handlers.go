@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
@@ -32,7 +31,7 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Home())
 }
 
-// posts is one section of the dashboard: the past 3 months of
+// posts is one page of a dashboard section, newest first:
 //   - all: the account's own posts
 //   - started: its own posts that have collaborators
 //   - invited: other accounts' posts it was invited to collaborate on
@@ -49,13 +48,14 @@ func (app *application) posts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	since := time.Now().AddDate(0, -3, 0)
+	// after is the cursor from the Load more button, empty for the first page
+	after := r.URL.Query().Get("after")
 
-	var media []meta.Media
+	var page meta.MediaPage
 	if kind == "invited" {
-		media, err = app.meta.CollaborativeMedia(account.IGUserID, account.AccessToken, since)
+		page, err = app.meta.CollaborativeMedia(account.IGUserID, account.AccessToken, after)
 	} else {
-		media, err = app.meta.Media(account.IGUserID, account.AccessToken, since)
+		page, err = app.meta.Media(account.IGUserID, account.AccessToken, after)
 	}
 
 	// The section is a fragment inside the page, so show errors there instead
@@ -70,13 +70,19 @@ func (app *application) posts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	media := page.Media
 	if kind == "started" {
 		media = slices.DeleteFunc(media, func(m meta.Media) bool {
 			return len(m.Collaborators.Data) == 0
 		})
 	}
 
-	app.render(w, r, http.StatusOK, views.MediaList(kind, media))
+	// Later pages are just more posts, added to the end of the list
+	if after != "" {
+		app.render(w, r, http.StatusOK, views.MediaItems(kind, media, page.Next))
+		return
+	}
+	app.render(w, r, http.StatusOK, views.MediaList(kind, media, page.Next))
 }
 
 // settings shows the company's connected accounts and the Connect link.

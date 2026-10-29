@@ -87,59 +87,52 @@ const (
 		"thumbnail_url,timestamp,permalink,like_count,comments_count," + metricFields
 )
 
-// Media lists the account's own posts since the given time, with their
-// collaborators.
-func (c *Client) Media(igUserID, token string, since time.Time) ([]Media, error) {
-	return c.listMedia(igUserID+"/media", mediaFields+",collaborators{id,username,invite_status}", token, since)
+// A MediaPage is one page of posts, newest first. Next is the cursor to pass
+// as after for the following page, empty on the last page.
+type MediaPage struct {
+	Media []Media
+	Next  string
+}
+
+// Media lists the account's own posts, with their collaborators.
+func (c *Client) Media(igUserID, token, after string) (MediaPage, error) {
+	return c.listMedia(igUserID+"/media", mediaFields+",collaborators{id,username,invite_status}", token, after)
 }
 
 // CollaborativeMedia lists posts other accounts made and invited this
 // account to collaborate on.
-func (c *Client) CollaborativeMedia(igUserID, token string, since time.Time) ([]Media, error) {
-	return c.listMedia(igUserID+"/collaborative_media", mediaFields, token, since)
+func (c *Client) CollaborativeMedia(igUserID, token, after string) (MediaPage, error) {
+	return c.listMedia(igUserID+"/collaborative_media", mediaFields, token, after)
 }
 
-// maxPages stops a runaway loop. 10 pages of 50 is plenty for 3 months.
-const maxPages = 10
-
-// listMedia follows Meta's pages (50 posts each) until a post is older than
-// since, there are no more pages, or maxPages is reached. Posts come newest
-// first.
-func (c *Client) listMedia(path, fields, token string, since time.Time) ([]Media, error) {
+// listMedia gets one page of 10 posts, starting after the given cursor (empty
+// for the first page). Meta refuses bigger pages on collaborative_media
+// ("Please reduce the amount of data you're asking for").
+func (c *Client) listMedia(path, fields, token, after string) (MediaPage, error) {
 	params := url.Values{}
 	params.Set("fields", fields)
-	params.Set("limit", "50")
-
-	var media []Media
-	for range maxPages {
-		var data struct {
-			Data   []Media `json:"data"`
-			Paging struct {
-				Cursors struct {
-					After string `json:"after"`
-				} `json:"cursors"`
-				Next string `json:"next"` // empty on the last page
-			} `json:"paging"`
-		}
-		err := c.get(path, params, token, &data)
-		if err != nil {
-			return nil, err
-		}
-
-		done := data.Paging.Next == ""
-		for _, m := range data.Data {
-			if m.Timestamp.Before(since) {
-				done = true
-				continue
-			}
-			media = append(media, m)
-		}
-		if done {
-			break
-		}
-
-		params.Set("after", data.Paging.Cursors.After)
+	params.Set("limit", "10")
+	if after != "" {
+		params.Set("after", after)
 	}
 
-	return media, nil
+	var data struct {
+		Data   []Media `json:"data"`
+		Paging struct {
+			Cursors struct {
+				After string `json:"after"`
+			} `json:"cursors"`
+			Next string `json:"next"` // empty on the last page
+		} `json:"paging"`
+	}
+	err := c.get(path, params, token, &data)
+	if err != nil {
+		return MediaPage{}, err
+	}
+
+	page := MediaPage{Media: data.Data}
+	if data.Paging.Next != "" {
+		page.Next = data.Paging.Cursors.After
+	}
+	return page, nil
 }
