@@ -7,6 +7,19 @@ app = 'meta-alp'
 primary_region = 'iad'
 
 [build]
+
+# One machine per process. There's no machine count setting in this file:
+# `fly scale count app=1` sets it once and later deploys keep it. Use
+# `fly deploy --ha=false` so a new process group starts with one machine, not two.
+
+[processes]
+  app = '/bin/web'
+  # No http_service, so it never auto-stops: it has to be up to pick up work
+  worker = '/bin/worker'
+
+[env]
+  TEMPORAL_ADDRESS = 'alp-temporal.flycast:7233'
+
 [http_service]
   internal_port = 4000
   force_https = true

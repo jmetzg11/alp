@@ -1,4 +1,4 @@
-.PHONY: run down check migrate-up migrate-down migrate-status migration
+.PHONY: run down check deploy schedules migrate-up migrate-down migrate-status migration
 
 # Export every variable in .env into the shell for the rest of the recipe line
 ENV := set -a; . ./.env; set +a;
@@ -37,4 +37,10 @@ check:
 	go vet ./...
 	go test ./...
 
-# deploy:
+# --ha=false: a new process group starts with one machine, not two
+deploy: check
+	fly deploy --ha=false
+
+# Make the eight sync schedules and start the 1 year runs. Needs the temporal CLI
+schedules:
+	sh deploy/temporal/schedules.sh

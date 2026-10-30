@@ -61,9 +61,9 @@ No local Temporal: we deploy and check the db after the first run. The upserts a
 
 ### 4. Deploy to Fly
 
-- [ ] Temporal server (`alp-temporal`) and UI (`alp-temporal-ui`) as their own private Fly apps; Temporal gets its own Postgres
+- [ ] Temporal (`alp-temporal`) as a private Fly app: the CLI dev server, which includes the UI, with SQLite on a 1GB volume and 7 day retention. No Postgres, since Fly's costs about $20 a month just to keep run history
 - [ ] Worker as a second process group in `meta-alp`
-- [ ] The eight schedules from the table above, created with the `temporal` CLI from a script in git (see README)
+- [ ] The eight schedules from the table above, created in the Temporal UI (see README)
 - [ ] Start the 1 year runs for alppouch by hand and check the data in the db
 
 ## Open questions

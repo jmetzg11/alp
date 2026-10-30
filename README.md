@@ -20,28 +20,40 @@ All private except `meta-alp`. They talk over Fly's private network.
 | App | What | Port |
 |---|---|---|
 | `meta-alp` | `app` process: `cmd/web`. `worker` process: `cmd/worker` | 4000 |
-| `alp-temporal` | Temporal server, with its own Postgres | 7233 (gRPC) |
-| `alp-temporal-ui` | `temporalio/ui` | 8080 |
+| `alp-temporal` | Temporal dev server (`temporal server start-dev`), SQLite on a 1GB volume. Config in `deploy/temporal/` | 7233 (gRPC), 8233 (UI) |
 
-The worker and web use `TEMPORAL_ADDRESS=alp-temporal.flycast:7233`. Empty means `localhost:7233`.
+The worker uses `TEMPORAL_ADDRESS=alp-temporal.flycast:7233`. Empty means `localhost:7233`.
 
-Never give `alp-temporal` or `alp-temporal-ui` a public IP. Temporal has no login.
+One machine per process, each its own small VM (1 shared CPU, 256MB): web and the worker don't share CPU or memory.
+
+- `app` (web) auto-stops when idle. Fly's proxy starts it again on the next request.
+- `worker` and `alp-temporal` run all the time. Nothing wakes a stopped worker: it polls Temporal for work, and Temporal never calls it. If it were stopped, scheduled runs would queue up and never start.
+
+Never give `alp-temporal` a public IP. Temporal has no login.
+
+Deploy it from its own folder: `cd deploy/temporal && fly deploy --ha=false`.
 
 ## Temporal UI
 
 ```
-fly proxy 8080 -a alp-temporal-ui
+fly proxy 8233 alp-temporal.flycast -a alp-temporal
 ```
 
-Then open http://localhost:8080.
+Then open http://localhost:8233.
 
 ## Temporal CLI
 
 Proxy the server first, then the `temporal` CLI works against localhost:
 
 ```
-fly proxy 7233 -a alp-temporal
+fly proxy 7233 alp-temporal.flycast -a alp-temporal
 temporal workflow list
+```
+
+Keep run history for 7 days. This is stored in SQLite, so it only needs setting once:
+
+```
+temporal operator namespace update --namespace default --retention 7d
 ```
 
 Start a run by hand (the backfill):
@@ -50,21 +62,53 @@ Start a run by hand (the backfill):
 temporal workflow start \
   --type Sync --task-queue igsync \
   --workflow-id backfill-own \
-  --input '{"AccountID":1,"Collabs":false,"LookbackDays":365}'
+  --input '{"AccountID":3,"Collabs":false,"LookbackDays":365}'
 ```
 
 - `LookbackDays`: how far back the run goes. The schedules use 1, 7, 30 and 365
-- `AccountID` is `accounts.id` in our db, not the IG user ID
+- `AccountID` is `accounts.id` in our db, not the IG user ID. alppouch is 3. A wrong ID fails at once with `models: no matching record found`
 - `Collabs: true` syncs `/collaborative_media` instead of `/media`
 
-Schedules: same input, plus `--schedule-id` and `--interval`. Keep the commands in a script so they're in git:
+## Schedules
+
+Eight in total: each interval twice, once for our own posts (`"Collabs": false`, `/media`) and once for collabs (`"Collabs": true`, `/collaborative_media`).
+
+All made by one command, which also starts both 1 year runs right away (the backfill):
 
 ```
-temporal schedule create \
-  --schedule-id sync-own-12h --interval 12h \
-  --workflow-type Sync --task-queue igsync \
-  --input '{"AccountID":1,"Collabs":false,"LookbackDays":1}'
+make schedules                  # AccountID 3, alppouch
+ACCOUNT_ID=4 make schedules     # another account
 ```
+
+The script is `deploy/temporal/schedules.sh`. It opens the `fly proxy` itself and needs the `temporal` CLI installed locally. It's safe to run again: each schedule is deleted and made fresh. Schedules live only in Temporal's SQLite file, so if the volume is lost, run it again.
+
+Times are UTC and staggered so no two start together. Collabs run 30 minutes after own:
+
+| Schedule | When (UTC) | `LookbackDays` |
+|---|---|---|
+| `sync-own-12h` | 00:00, 12:00 | 1 |
+| `sync-own-1d` | 06:00 | 7 |
+| `sync-own-1w` | Monday 03:00 | 30 |
+| `sync-own-1m` | the 1st, 09:00 | 365 |
+
+Temporal's overlap policy (Skip, the default) only works within one schedule: a `sync-own-12h` run is skipped if the last `sync-own-12h` run is still going. Runs from different schedules can run at the same time, e.g. a 12h run during a 1 year run. That's harmless: posts are upserted on `ig_media_id`, and each run makes about one Meta call a minute.
+
+## Meta rate limits
+
+The worker logs Meta's `X-Business-Use-Case-Usage` header on every call:
+
+```
+fly logs -a meta-alp | grep "meta usage"
+```
+
+`fly logs` shows new lines only. Older ones are in the Fly dashboard → meta-alp → Logs.
+
+```
+{"<ig id>":[{"type":"instagram","call_count":4,"total_cputime":1,"total_time":2,"estimated_time_to_regain_access":0}]}
+```
+
+- `call_count`, `total_cputime`, `total_time`: percent of the limit used in the current rolling window, not counts. Meta throttles at 100.
+- `estimated_time_to_regain_access`: minutes until unthrottled. Above 0 only when throttled.
 
 ## Gotchas
 
@@ -72,5 +116,4 @@ temporal schedule create \
 - Changing workflow code while runs are open can break their replay. Let them finish first.
 - If the workflow type or task queue name doesn't match what the worker registered, runs start and sit there forever.
 - Activities take the account ID, not the token, so tokens never land in Temporal's history.
-- The worker logs `meta usage` with Meta's rate limit header. Check it before tuning the schedules.
 - Meta Graph API test queries are in `notes.txt`.

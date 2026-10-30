@@ -1,0 +1,38 @@
+# Temporal server and UI. Private: never give this app a public IP, Temporal
+# has no login. Reach it over flycast (see README).
+
+app = 'alp-temporal'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[mounts]
+  source = 'temporal_data'
+  destination = '/data'
+  initial_size = '1gb'
+
+# gRPC, for the worker and the temporal CLI
+[[services]]
+  internal_port = 7233
+  protocol = 'tcp'
+  # The schedules live in this server, so it can never sleep
+  auto_stop_machines = 'off'
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 7233
+
+# UI
+[[services]]
+  internal_port = 8233
+  protocol = 'tcp'
+  auto_stop_machines = 'off'
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 8233
+
+[[vm]]
+  memory = '512mb'
+  cpus = 1
