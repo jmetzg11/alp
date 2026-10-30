@@ -16,23 +16,18 @@ CREATE TABLE ig_posts (
     views           integer,
     saves           integer,
     shares          integer,
-    reposts         integer,
-    next_refresh_at timestamptz                      -- NULL: over a year old, done refreshing
+    reposts         integer
 );
 
 CREATE INDEX ig_posts_posted_at_idx ON ig_posts (posted_at DESC);
 CREATE INDEX ig_posts_ig_user_id_idx ON ig_posts (ig_user_id);
 CREATE INDEX ig_posts_username_idx ON ig_posts (username);
 
--- Only posts still being refreshed, so the index stays small as the table grows
-CREATE INDEX ig_posts_next_refresh_at_idx ON ig_posts (next_refresh_at)
-    WHERE next_refresh_at IS NOT NULL;
-
 -- The other side of each collab. A post can have several rows.
 CREATE TABLE ig_post_collabs (
-    post_id       bigint  NOT NULL REFERENCES ig_posts (id) ON DELETE CASCADE,
-    ig_user_id    text,             -- NULL if Meta won't give it (someone who invited us)
-    username      text    NOT NULL,
+    post_id         bigint  NOT NULL REFERENCES ig_posts (id) ON DELETE CASCADE,
+    ig_user_id      text,             -- NULL if Meta won't give it (someone who invited us)
+    username        text    NOT NULL,
     alp_made_invite boolean NOT NULL, -- true: our post, we invited them; false: their post, they invited us
     invite_status   text CHECK (invite_status IN ('Accepted', 'Pending', 'Declined')), -- NULL when they invited us: Meta doesn't return it
     PRIMARY KEY (post_id, username)

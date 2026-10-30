@@ -3,30 +3,31 @@ We need quick queries by time, specific user(s), our posts, our posts where we i
 Meta API are slow and limited.
 
 Proposal:
-sync data to our db. Have temporal workflows update the data by age of post
-
-| Post age        | Refresh every |
-|-----------------|---------------|
-| < 1 day         | 3 hours       |
-| 1–7 days        | 24 hours      |
-| 7–14 days       | 48 hours      |
-| 14 days–1 month | 1 week        |
-| 1 month–1 year  | 1 month       |
-| > 1 year        | never (`next_refresh_at = NULL`) |
-
-We only keep the last year of posts.
+sync data to our db. Have temporal workflows page through Meta's lists and upsert what they see.
 
 ## Plan
 
-Jobs per account:
+Two workflows, one per endpoint:
 
-- **Fetch own posts** (`/media`) and **fetch collabs** (`/collaborative_media`): two workflows, each on a 3 hour schedule.
-  - Page newest first with Meta's cursor, upsert each page.
-  - Stop at the first post we already have (unique `ig_media_id`) or when posts get older than 1 year.
-  - The first run finds nothing in the db, so it pages back the full year and builds up our db. Later runs stop after a page or two.
-  - Schedule overlap policy stays `SKIP` (the default), so the next run waits for the long first run instead of starting next to it.
-  - A `full` flag ignores known posts and pages back to 1 year. Start it by hand when an account connects, or if a run died halfway and left a gap.
-- **Refresh**: each post has a `next_refresh_at` set from its age (table above). An hourly job refreshes the posts that are due. Refreshing also updates `media_url` and `thumbnail_url` (they're signed CDN links that expire).
+- **FetchOwn** (`/media`): our posts, with the collaborators we invited
+- **FetchCollabs** (`/collaborative_media`): posts other accounts invited us to
+
+Both take a `since` cutoff. They page newest first, 10 posts per page (Meta rejects bigger pages on `/collaborative_media`), upsert every post on the page, sleep, and get the next page. They stop at the first post older than `since` or at the end of the list.
+
+Every post a run passes gets fresh counts, `media_url`/`thumbnail_url` (signed CDN links that expire) and usernames, so the same run picks up new posts and refreshes old ones. How fresh a post stays depends on how far back each schedule reaches:
+
+| Every    | `since`     |
+|----------|-------------|
+| 12 hours | 1 day ago   |
+| 1 day    | 1 week ago  |
+| 1 week   | 1 month ago |
+| 1 month  | 1 year ago  |
+
+Four schedules per workflow, eight in total. Roughly 2.5 calls per day for each new post per day, per endpoint. We only keep the last year of posts.
+
+- The first 1 year run is the backfill. Start it by hand when an account connects instead of waiting a month.
+- A missed run fixes itself: the next longer schedule covers the same posts.
+- Deleted posts stop showing up in the lists. Their rows stay with their last counts.
 
 The app reads only from our db, never from Meta.
 
@@ -35,58 +36,43 @@ The app reads only from our db, never from Meta.
 - [x] `ig_posts`: one row per post, ours or one we were invited to
   - `ig_media_id` (unique), `ig_user_id` + `username` (who posted it), caption, `media_url`, `thumbnail_url`, permalink, `posted_at`
   - current counts: likes, comments, views, saves, shares, reposts
-  - `next_refresh_at`: NULL once a post is over a year old or deleted
 - [x] `ig_post_collabs (post_id, ig_user_id, username, alp_made_invite, invite_status)`: the other side of each collab
   - `alp_made_invite = true`: our post, we invited them, `invite_status` is their answer
-  - `alp_made_invite = false`: their post, they invited us, `invite_status` is NULL
-- [x] Indexes: `posted_at DESC`, `ig_user_id` and `username` on both tables, partial index `next_refresh_at WHERE next_refresh_at IS NOT NULL`
-- [ ] `models.IGPostModel` with an upsert by `ig_media_id`. Collab rows are deleted and reinserted on each refresh so a renamed username doesn't leave a stale row.
+  - `alp_made_invite = false`: their post, they invited us, `invite_status` is NULL (`/collaborative_media` doesn't return collaborators)
+- [x] Indexes: `posted_at DESC`, and `ig_user_id` and `username` on both tables
+- [x] `models.IGPostModel.Save`: upserts a page by `ig_media_id` in one transaction. Collab rows are deleted and inserted again so a renamed username doesn't leave a stale row.
 
 Only `alppouch` for now.
 
-### 2. Sync logic in `internal/sync` (plain Go, no Temporal yet)
+### 2. Sync logic in `internal/igsync` (plain Go, no Temporal yet)
 
-- [ ] `FetchOwn(account, full)`: page through `/media`, upsert each page, stop as described above
-- [ ] `FetchCollabs(account, full)`: same for `/collaborative_media` (10 per page: Meta rejects bigger pages there)
-- [ ] `RefreshDue(limit)`:
-  ```sql
-  SELECT ig_media_id FROM ig_posts
-  WHERE next_refresh_at <= now()
-  ORDER BY next_refresh_at
-  LIMIT 500;
-  ```
-  fetch them in batches of 50 with `GET /?ids=a,b,c&fields=...`, upsert, set the next `next_refresh_at`
-- [ ] Deleted posts: a refresh that comes back "not found" sets `next_refresh_at = NULL` and keeps the row. A deleted post is one with `next_refresh_at IS NULL` and `posted_at` under a year old.
-- [ ] Rate limits: read the `X-Business-Use-Case-Usage` header in `meta.Client.get` and back off when usage gets close to 100%
-- [ ] Run each by hand against one account and check the data
+- [x] `FetchOwnPage` / `FetchCollabsPage(account, after, since)`: one page, returns the next cursor or `""` when done
+- [x] `FetchOwn` / `FetchCollabs(account, since)`: loop over pages, for running by hand
+- [ ] Rate limits: read the `X-Business-Use-Case-Usage` header in `meta.Client.get` and log it, so we see real usage before tuning the schedules
 
-### 3. Temporal locally
+### 3. Worker and workflows
 
-- [ ] `temporal server start-dev`
+No local Temporal: we deploy and check the db after the first run. The upserts are safe to run again, so a bad run is fixed by fixing the code and running it again.
+
 - [ ] `cmd/worker`: registers workflows and activities (`cmd/web` stays HTTP only)
-- [ ] Activities wrap the `internal/sync` functions, one page or batch per activity
-- [ ] `meta.ErrInvalidToken` is a non-retryable error: mark the account as needing to reconnect
+- [ ] Activities wrap `FetchOwnPage` / `FetchCollabsPage`, one page per activity
+- [ ] `meta.ErrInvalidToken` is a non-retryable error: the account has to reconnect
+- [ ] `FetchOwn` and `FetchCollabs` workflows: loop over page activities with `workflow.Sleep` between them, continue-as-new every N pages so the 1 year run's history stays small
+- [ ] The eight schedules from the table above
+- [ ] When an account connects, start both with a 1 year `since` right away
 
-### 4. Workflows
-
-- [ ] Schedules: `FetchOwn` and `FetchCollabs` for every account, every 3 hours, overlap policy `SKIP`. Continue-as-new every N pages so the long first run's history stays small.
-- [ ] When an account connects, start both with `full` right away instead of waiting for the schedule
-- [ ] Schedule: `RefreshDue`, hourly
-
-### 5. App reads from the db
-
-- [ ] Replace the Meta calls in the handlers with db queries: by time, by user(s), our posts, our posts with collabs, posts we were invited to
-
-### 6. Deploy to Fly
+### 4. Deploy to Fly
 
 - [ ] Temporal server as its own Fly app, with its own database for persistence
 - [ ] Worker as a second process group in the alp app
+- [ ] Start the 1 year runs for alppouch and check the data in the db
 
 ## Open questions
 
-- "Specific user(s)": the poster, a collaborator, or both?
-- Does `/collaborative_media` sort by when the post was made or when we were invited? If an invite arrives for an older post, "stop at the first known post" could skip it.
+- Does `/collaborative_media` sort by when the post was made or when we were invited? If an invite arrives for an older post, it's still saved, but a run could stop early at the age cutoff.
 
 ## Later
 
+- App reads from the db: replace the Meta calls in the handlers with db queries (by time, by user(s), our posts, our posts with collabs, posts we were invited to)
 - Metric history (`media_snapshots`) to show growth over time
+- ALP's own answer on partner posts: `GET /<media-id>?fields=collaborators{...}` returns it, but that's one call per post
