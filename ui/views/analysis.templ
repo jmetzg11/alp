@@ -1,0 +1,165 @@
+package views
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"alp.jmetzg11/internal/models"
+)
+
+// An AnalysisSection is one table on the Analysis page. Kind is "all",
+// "started" or "invited".
+type AnalysisSection struct {
+	Kind  string
+	Title string
+	Posts []models.IGPost
+}
+
+// Analysis is the filter form, the grand totals and one table per section.
+// start and end are YYYY-MM-DD. selected are the picked collab partners out
+// of partners. The first section has every post, so its totals are the grand
+// totals.
+templ Analysis(start, end string, selected, partners []string, sections []AnalysisSection) {
+	@Layout("Analysis", "analysis.css") {
+		@Nav("analysis")
+		<form class="filters" method="get" action="/analysis">
+			<div class="dates">
+				<label>Start <input type="date" name="start" value={ start }/></label>
+				<label>End <input type="date" name="end" value={ end }/></label>
+			</div>
+			if len(partners) > 0 {
+				// analysis.js checks the matching box on Enter or when a
+				// suggestion is picked
+				<input
+					type="search"
+					id="partner-search"
+					list="partner-list"
+					placeholder="Type a partner's username, then Enter"
+					autocomplete="off"
+				/>
+				<datalist id="partner-list">
+					for _, p := range partners {
+						<option value={ p }></option>
+					}
+				</datalist>
+				<fieldset class="partners">
+					<legend>Collab partners (none picked = everyone)</legend>
+					for _, p := range partners {
+						<label>
+							<input type="checkbox" name="username" value={ p } checked?={ slices.Contains(selected, p) }/>
+							{ "@" + p }
+						</label>
+					}
+				</fieldset>
+			}
+			<button type="submit">Apply</button>
+		</form>
+		<script src="/static/js/analysis.js" defer></script>
+		if len(sections) > 0 {
+			@grandTotals(models.Sum(sections[0].Posts))
+		}
+		for _, s := range sections {
+			<details class="section" open>
+				<summary>{ s.Title }</summary>
+				<div class="results">
+					@postTable(s.Posts)
+				</div>
+			</details>
+		}
+	}
+}
+
+templ grandTotals(t models.Totals) {
+	<dl class="grand-totals">
+		@total("Posts", t.Posts)
+		@total("Likes", t.Likes)
+		@total("Comments", t.Comments)
+		@total("Views", t.Views)
+		@total("Saves", t.Saves)
+		@total("Shares", t.Shares)
+		@total("Reposts", t.Reposts)
+	</dl>
+}
+
+templ total(name string, n int) {
+	<div>
+		<dt>{ name }</dt>
+		<dd>{ strconv.Itoa(n) }</dd>
+	</div>
+}
+
+// postTable is a spreadsheet-like list: a header, a totals row, then one row
+// per post that expands to show the picture and caption.
+templ postTable(posts []models.IGPost) {
+	if len(posts) == 0 {
+		<p class="empty">No posts.</p>
+	} else {
+		<div class="table">
+			<div class="row head">
+				<span>Date</span>
+				<span>Partner</span>
+				<span>Likes</span>
+				<span>Comments</span>
+				<span>Views</span>
+				<span>Saves</span>
+				<span>Shares</span>
+				<span>Reposts</span>
+			</div>
+			@totalsRow(models.Sum(posts))
+			for _, p := range posts {
+				<details>
+					<summary class="row">
+						<span>{ p.PostedAt.Format("Jan 2, 2006") }</span>
+						<span class="partner">{ partners(p) }</span>
+						<span>{ count(p.Likes) }</span>
+						<span>{ count(p.Comments) }</span>
+						<span>{ count(p.Views) }</span>
+						<span>{ count(p.Saves) }</span>
+						<span>{ count(p.Shares) }</span>
+						<span>{ count(p.Reposts) }</span>
+					</summary>
+					<div class="detail">
+						<a class="thumb" href={ templ.URL(p.Permalink) } target="_blank" rel="noopener">
+							if image(p) != "" {
+								<img src={ image(p) } alt="" loading="lazy"/>
+							}
+						</a>
+						<div>
+							if p.Caption != "" {
+								<p class="caption">{ p.Caption }</p>
+							}
+							<a href={ templ.URL(p.Permalink) } target="_blank" rel="noopener">View on Instagram</a>
+						</div>
+					</div>
+				</details>
+			}
+		</div>
+	}
+}
+
+templ totalsRow(t models.Totals) {
+	<div class="row totals">
+		<span>Total</span>
+		<span>{ strconv.Itoa(t.Posts) } posts</span>
+		<span>{ strconv.Itoa(t.Likes) }</span>
+		<span>{ strconv.Itoa(t.Comments) }</span>
+		<span>{ strconv.Itoa(t.Views) }</span>
+		<span>{ strconv.Itoa(t.Saves) }</span>
+		<span>{ strconv.Itoa(t.Shares) }</span>
+		<span>{ strconv.Itoa(t.Reposts) }</span>
+	</div>
+}
+
+// partners is the other side of the collab: who we invited on our posts, or
+// who invited us on theirs. A dash for posts without one.
+func partners(p models.IGPost) string {
+	if len(p.Collabs) == 0 {
+		return "—"
+	}
+	names := make([]string, len(p.Collabs))
+	for i, c := range p.Collabs {
+		names[i] = "@" + c.Username
+	}
+	return strings.Join(names, ", ")
+}

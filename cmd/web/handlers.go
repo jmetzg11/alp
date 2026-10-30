@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"alp.jmetzg11/internal/models"
 	"alp.jmetzg11/ui/views"
@@ -75,6 +76,61 @@ func (app *application) posts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	app.render(w, r, http.StatusOK, views.MediaList(kind, posts, next))
+}
+
+// analysis shows every post in a date range (last 30 days by default) in
+// three tables, optionally only those with the picked collab partners. The
+// form is a GET, so the filters stay in the URL.
+func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
+	account, err := app.account(r)
+	if err != nil {
+		if errors.Is(err, models.ErrNoRecord) {
+			http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		} else {
+			app.serverError(w, r, err)
+		}
+		return
+	}
+
+	query := r.URL.Query()
+
+	// Dates are days in UTC. A bad or missing date falls back to the default.
+	end, err := time.Parse(time.DateOnly, query.Get("end"))
+	if err != nil {
+		end = time.Now().UTC().Truncate(24 * time.Hour)
+	}
+	start, err := time.Parse(time.DateOnly, query.Get("start"))
+	if err != nil {
+		start = end.AddDate(0, 0, -30)
+	}
+	usernames := query["username"]
+
+	partners, err := app.igPosts.Partners(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	sections := []views.AnalysisSection{
+		{Kind: "all", Title: "All posts"},
+		{Kind: "started", Title: "Collabs I started"},
+		{Kind: "invited", Title: "Collabs I was invited to"},
+	}
+	for i := range sections {
+		sections[i].Posts, err = app.igPosts.Range(r.Context(), models.RangeFilter{
+			IGUserID:  account.IGUserID,
+			Kind:      sections[i].Kind,
+			From:      start,
+			To:        end.AddDate(0, 0, 1), // through the end of the end day
+			Usernames: usernames,
+		})
+		if err != nil {
+			app.serverError(w, r, err)
+			return
+		}
+	}
+
+	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, sections))
 }
 
 // settings shows the company's connected accounts and the Connect link.

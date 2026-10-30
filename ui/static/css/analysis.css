@@ -1,0 +1,151 @@
+/* Filter form: dates in a row, then the partner checkboxes */
+.filters {
+	margin-bottom: var(--space);
+	padding: var(--space);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.dates {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space);
+}
+#partner-search {
+	max-width: 24rem;
+}
+.partners {
+	margin: 0;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	max-height: 10rem;
+	overflow-y: auto;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+}
+.partners legend {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+.partners label {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.35rem;
+	color: var(--fg);
+}
+.filters button {
+	align-self: flex-start;
+}
+
+/* Grand totals for everything the filter matched */
+.grand-totals {
+	margin: 0 0 var(--space);
+	padding: var(--space);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space) calc(var(--space) * 2);
+}
+.grand-totals dt {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+.grand-totals dd {
+	margin: 0;
+	font-size: 1.4rem;
+	font-weight: 600;
+}
+
+/* One collapsible section per table */
+.section {
+	margin-bottom: var(--space);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.section > summary {
+	padding: var(--space);
+	font-weight: 600;
+	cursor: pointer;
+}
+.section[open] > summary {
+	border-bottom: 1px solid var(--border);
+}
+.results {
+	padding: var(--space);
+	/* The table scrolls sideways on narrow screens */
+	overflow-x: auto;
+}
+.empty {
+	margin: 0;
+	color: var(--muted);
+}
+
+/* Spreadsheet rows: date, partner, then six numbers */
+.table {
+	min-width: 760px;
+	font-size: 0.9rem;
+}
+.row {
+	display: grid;
+	grid-template-columns: 7rem minmax(10rem, 1fr) repeat(6, 5.5rem);
+	gap: 0.5rem;
+	padding: 0.4rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+}
+.row span:nth-child(n + 3) {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.row.head {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+.row.totals {
+	background: var(--bg);
+	font-weight: 600;
+}
+summary.row {
+	cursor: pointer;
+	list-style: none;
+}
+summary.row::-webkit-details-marker {
+	display: none;
+}
+summary.row:hover,
+details[open] > summary.row {
+	background: #f1f3f5;
+}
+.partner {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* What an expanded row shows */
+.detail {
+	display: flex;
+	gap: var(--space);
+	padding: 0.75rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+}
+.thumb {
+	flex: 0 0 96px;
+	height: 96px;
+	border-radius: var(--radius);
+	background: var(--bg);
+	overflow: hidden;
+}
+.thumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.caption {
+	margin: 0 0 0.5rem;
+	white-space: pre-line;
+}

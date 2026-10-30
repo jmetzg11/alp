@@ -2,8 +2,10 @@ package models
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -122,31 +124,8 @@ func (m *IGPostModel) Page(ctx context.Context, igUserID, kind string, page int)
 	}
 
 	// One extra row tells us if there's a next page
-	query := `
-		SELECT id, ig_media_id, COALESCE(ig_user_id, ''), username, caption, media_url,
-			thumbnail_url, permalink, posted_at, likes, comments, views, saves, shares, reposts
-		FROM ig_posts
-		WHERE ` + where + `
-		ORDER BY posted_at DESC, id DESC
-		LIMIT $2 OFFSET $3`
-
-	rows, err := m.DB.Query(ctx, query, igUserID, postsPerPage+1, (page-1)*postsPerPage)
+	posts, err = m.list(ctx, where, `LIMIT $2 OFFSET $3`, igUserID, postsPerPage+1, (page-1)*postsPerPage)
 	if err != nil {
-		return nil, false, err
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var p IGPost
-		err = rows.Scan(&p.ID, &p.IGMediaID, &p.IGUserID, &p.Username, &p.Caption, &p.MediaURL,
-			&p.ThumbnailURL, &p.Permalink, &p.PostedAt, &p.Likes, &p.Comments, &p.Views,
-			&p.Saves, &p.Shares, &p.Reposts)
-		if err != nil {
-			return nil, false, err
-		}
-		posts = append(posts, p)
-	}
-	if err = rows.Err(); err != nil {
 		return nil, false, err
 	}
 
@@ -157,6 +136,81 @@ func (m *IGPostModel) Page(ctx context.Context, igUserID, kind string, page int)
 
 	err = m.addCollabs(ctx, posts)
 	return posts, more, err
+}
+
+// A RangeFilter picks the posts for one Analysis section.
+type RangeFilter struct {
+	IGUserID  string
+	Kind      string    // all (ours and invited), started or invited
+	From, To  time.Time // To is exclusive
+	Usernames []string  // collab partners; empty means everyone
+}
+
+// Range is every post in the filter, newest first, with each post's collabs.
+func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error) {
+	args := []any{f.From, f.To}
+	where := `posted_at >= $1 AND posted_at < $2`
+
+	switch f.Kind {
+	case "started":
+		args = append(args, f.IGUserID)
+		where += fmt.Sprintf(` AND ig_user_id = $%d AND EXISTS (SELECT 1 FROM ig_post_collabs c WHERE c.post_id = ig_posts.id)`, len(args))
+	case "invited":
+		args = append(args, f.IGUserID)
+		where += fmt.Sprintf(` AND ig_user_id IS DISTINCT FROM $%d`, len(args))
+	}
+
+	if len(f.Usernames) > 0 {
+		args = append(args, f.Usernames)
+		where += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM ig_post_collabs c WHERE c.post_id = ig_posts.id AND c.username = ANY($%d))`, len(args))
+	}
+
+	posts, err := m.list(ctx, where, "", args...)
+	if err != nil {
+		return nil, err
+	}
+
+	err = m.addCollabs(ctx, posts)
+	return posts, err
+}
+
+// Partners lists everyone we've collabed with, either way.
+func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT username FROM ig_post_collabs ORDER BY username`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// list runs a posts query, newest first. limit is a LIMIT/OFFSET clause, or
+// "" for every row.
+func (m *IGPostModel) list(ctx context.Context, where, limit string, args ...any) ([]IGPost, error) {
+	query := `
+		SELECT id, ig_media_id, COALESCE(ig_user_id, ''), username, caption, media_url,
+			thumbnail_url, permalink, posted_at, likes, comments, views, saves, shares, reposts
+		FROM ig_posts
+		WHERE ` + where + `
+		ORDER BY posted_at DESC, id DESC ` + limit
+
+	rows, err := m.DB.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var posts []IGPost
+	for rows.Next() {
+		var p IGPost
+		err = rows.Scan(&p.ID, &p.IGMediaID, &p.IGUserID, &p.Username, &p.Caption, &p.MediaURL,
+			&p.ThumbnailURL, &p.Permalink, &p.PostedAt, &p.Likes, &p.Comments, &p.Views,
+			&p.Saves, &p.Shares, &p.Reposts)
+		if err != nil {
+			return nil, err
+		}
+		posts = append(posts, p)
+	}
+	return posts, rows.Err()
 }
 
 // addCollabs fills in Collabs for the posts with one query.
@@ -195,4 +249,28 @@ func (m *IGPostModel) addCollabs(ctx context.Context, posts []IGPost) error {
 		p.Collabs = append(p.Collabs, c)
 	}
 	return rows.Err()
+}
+
+// Totals adds up a list of posts. Counts Meta didn't send are skipped.
+type Totals struct {
+	Posts, Likes, Comments, Views, Saves, Shares, Reposts int
+}
+
+func Sum(posts []IGPost) Totals {
+	add := func(total *int, n *int) {
+		if n != nil {
+			*total += *n
+		}
+	}
+
+	t := Totals{Posts: len(posts)}
+	for _, p := range posts {
+		add(&t.Likes, p.Likes)
+		add(&t.Comments, p.Comments)
+		add(&t.Views, p.Views)
+		add(&t.Saves, p.Saves)
+		add(&t.Shares, p.Shares)
+		add(&t.Reposts, p.Reposts)
+	}
+	return t
 }

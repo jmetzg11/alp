@@ -11,6 +11,7 @@ func (app *application) routes() http.Handler {
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /{$}", app.home)
 	protected.HandleFunc("GET /posts/{kind}", app.posts)
+	protected.HandleFunc("GET /analysis", app.analysis)
 	protected.HandleFunc("GET /settings", app.settings)
 	protected.HandleFunc("POST /logout", app.userLogoutPost)
 	protected.HandleFunc("GET /auth/facebook", app.facebookLogin)
