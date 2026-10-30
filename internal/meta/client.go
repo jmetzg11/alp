@@ -72,10 +72,9 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 	}
 	defer resp.Body.Close()
 
-	// Percent of Meta's rate limit used so far. Logged so we can see real
-	// usage before tuning the sync schedules.
-	if usage := resp.Header.Get("X-Business-Use-Case-Usage"); usage != "" {
-		slog.Info("meta usage", "path", path, "usage", usage)
+	// Logged so we can see real usage before tuning the sync schedules.
+	if h := resp.Header.Get("X-Business-Use-Case-Usage"); h != "" {
+		logUsage(path, h)
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -93,4 +92,26 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 	}
 
 	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+// logUsage logs Meta's X-Business-Use-Case-Usage header: the percent of each
+// rate limit used so far, keyed by business ID. Meta throttles at 100.
+func logUsage(path, header string) {
+	var usage map[string][]struct {
+		CallCount  int `json:"call_count"`
+		CPUTime    int `json:"total_cputime"`
+		TotalTime  int `json:"total_time"`
+		RegainMins int `json:"estimated_time_to_regain_access"`
+	}
+	if err := json.Unmarshal([]byte(header), &usage); err != nil {
+		slog.Warn("meta usage", "path", path, "header", header)
+		return
+	}
+	for _, limits := range usage {
+		for _, l := range limits {
+			slog.Info("meta usage", "path", path,
+				"calls_pct", l.CallCount, "cpu_pct", l.CPUTime,
+				"time_pct", l.TotalTime, "regain_mins", l.RegainMins)
+		}
+	}
 }
