@@ -1,6 +1,7 @@
 package views
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -17,9 +18,9 @@ type AnalysisSection struct {
 
 // Analysis is the filter form, the grand totals and one table per section.
 // start and end are YYYY-MM-DD. selected are the picked collab partners out
-// of partners. The first section has every post, so its totals are the grand
-// totals.
-templ Analysis(start, end string, selected, partners []string, sections []AnalysisSection) {
+// of partners. Categories are shortcuts that check their members' boxes. The
+// first section has every post, so its totals are the grand totals.
+templ Analysis(start, end string, selected, partners []string, categories []models.Category, sections []AnalysisSection) {
 	@Layout("Analysis", "analysis.css") {
 		@Nav("analysis")
 		<form class="filters" method="get" action="/analysis">
@@ -30,27 +31,52 @@ templ Analysis(start, end string, selected, partners []string, sections []Analys
 			if len(partners) > 0 {
 				// analysis.js checks the matching box on Enter or when a
 				// suggestion is picked
-				<input
-					type="search"
-					id="partner-search"
-					list="partner-list"
-					placeholder="Type a partner's username, then Enter"
-					autocomplete="off"
-				/>
+				<div class="picker">
+					<input
+						type="search"
+						id="partner-search"
+						list="partner-list"
+						placeholder="Type a partner's username, then Enter"
+						autocomplete="off"
+					/>
+					// No name, so they aren't sent: analysis.js checks or
+					// unchecks the members' boxes, and those are the filter
+					for _, c := range categories {
+						if len(c.Members) > 0 {
+							<label class="category">
+								<input
+									type="checkbox"
+									data-members={ strings.Join(c.Members, " ") }
+									checked?={ allSelected(c.Members, selected) }
+								/>
+								{ c.Name }
+							</label>
+						}
+					}
+				</div>
 				<datalist id="partner-list">
 					for _, p := range partners {
 						<option value={ p }></option>
 					}
 				</datalist>
-				<fieldset class="partners">
-					<legend>Collab partners (none picked = everyone)</legend>
-					for _, p := range partners {
-						<label>
-							<input type="checkbox" name="username" value={ p } checked?={ slices.Contains(selected, p) }/>
-							{ "@" + p }
-						</label>
-					}
-				</fieldset>
+				// Boxes in a closed details are still sent with the form, so
+				// it can stay shut while the categories do the picking. Closed
+				// to start; analysis.js remembers if it was left open.
+				<details class="partners-box">
+					<summary>
+						Collab partners
+						<span class="picked">{ pickedText(len(selected)) }</span>
+					</summary>
+					// Drag the bottom edge to make it taller
+					<div class="partners">
+						for _, p := range partners {
+							<label>
+								<input type="checkbox" name="username" value={ p } checked?={ slices.Contains(selected, p) }/>
+								{ "@" + p }
+							</label>
+						}
+					</div>
+				</details>
 			}
 			<button type="submit">Apply</button>
 		</form>
@@ -152,6 +178,26 @@ templ totalsRow(t models.Totals) {
 		<span>{ commas(t.Reposts) }</span>
 		<span>{ percent(t.Engagement()) }</span>
 	</div>
+}
+
+// pickedText is the count beside the Collab partners heading. analysis.js
+// keeps it up to date with the same wording.
+func pickedText(n int) string {
+	if n == 0 {
+		return "(none picked = everyone)"
+	}
+	return fmt.Sprintf("(%d picked)", n)
+}
+
+// allSelected is true when every member of a category is picked, so the
+// category shows as checked after Apply.
+func allSelected(members, selected []string) bool {
+	for _, m := range members {
+		if !slices.Contains(selected, m) {
+			return false
+		}
+	}
+	return true
 }
 
 // partners is the other side of the collab: who we invited on our posts, or

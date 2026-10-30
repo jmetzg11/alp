@@ -1,9 +1,14 @@
 package views
 
-import "alp.jmetzg11/internal/models"
+import (
+	"fmt"
 
-// flash is a one-time message from the previous request, or ""
-templ Settings(flash string, accounts []models.Account) {
+	"alp.jmetzg11/internal/models"
+)
+
+// flash is a one-time message from the previous request, or "". partners
+// feeds the add-a-partner suggestions.
+templ Settings(flash string, accounts []models.Account, categories []models.Category, partners []string) {
 	@Layout("Settings", "settings.css") {
 		@Nav("settings")
 		if flash != "" {
@@ -16,6 +21,7 @@ templ Settings(flash string, accounts []models.Account) {
 				<a class="button" href="/auth/facebook">Connect Instagram</a>
 			</section>
 		} else {
+			@categorySection(categories, partners)
 			<h2>Instagram accounts</h2>
 			<ul>
 				for _, a := range accounts {
@@ -25,4 +31,67 @@ templ Settings(flash string, accounts []models.Account) {
 			<a href="/auth/facebook">Connect another account</a>
 		}
 	}
+}
+
+// categorySection is the new category form, then a card per category. Every
+// form posts to a /categories route that redirects back here.
+templ categorySection(categories []models.Category, partners []string) {
+	<section class="categories">
+		<h2>Categories</h2>
+		<form class="inline" method="post" action="/categories">
+			<input type="text" name="name" placeholder="New category name" aria-label="New category name" required/>
+			<button type="submit">Create</button>
+		</form>
+		// One list of suggestions shared by every category's add box
+		<datalist id="partner-list">
+			for _, p := range partners {
+				<option value={ p }></option>
+			}
+		</datalist>
+		for _, c := range categories {
+			<div class="category">
+				<div class="category-head">
+					<form class="inline" method="post" action={ categoryURL(c.ID, "rename") }>
+						<input type="text" name="name" value={ c.Name } aria-label="Category name" required/>
+						<button type="submit" class="secondary">Rename</button>
+					</form>
+					<form method="post" action={ categoryURL(c.ID, "delete") }>
+						<button type="submit" class="secondary">Delete</button>
+					</form>
+				</div>
+				if len(c.Members) == 0 {
+					<p class="hint">No partners yet.</p>
+				} else {
+					<ul class="members">
+						for _, m := range c.Members {
+							<li>
+								{ "@" + m }
+								<form method="post" action={ categoryURL(c.ID, "members/remove") }>
+									<input type="hidden" name="username" value={ m }/>
+									<button type="submit" class="remove" aria-label={ "Remove @" + m }>×</button>
+								</form>
+							</li>
+						}
+					</ul>
+				}
+				<form class="inline" method="post" action={ categoryURL(c.ID, "members") }>
+					<input
+						type="search"
+						name="username"
+						list="partner-list"
+						placeholder="Type a partner's username"
+						aria-label="Partner to add"
+						autocomplete="off"
+						required
+					/>
+					<button type="submit" class="secondary">Add</button>
+				</form>
+			</div>
+		}
+	</section>
+}
+
+// categoryURL is /categories/{id}/{action}
+func categoryURL(id int64, action string) templ.SafeURL {
+	return templ.SafeURL(fmt.Sprintf("/categories/%d/%s", id, action))
 }

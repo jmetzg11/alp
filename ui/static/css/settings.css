@@ -19,3 +19,67 @@
 .connect .button {
 	display: block;
 }
+
+/* Categories: the create form, then one card per category */
+.categories {
+	margin-bottom: calc(var(--space) * 2);
+}
+.categories .hint {
+	margin: 0 0 var(--space);
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+/* A form whose input and button sit side by side */
+form.inline {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+}
+form.inline input {
+	flex: 1;
+	max-width: 24rem;
+}
+.category {
+	margin-top: var(--space);
+	padding: var(--space);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.category-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space);
+	margin-bottom: var(--space);
+}
+.category-head form.inline {
+	flex: 1;
+}
+.members {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 0 0 var(--space);
+	padding: 0;
+	list-style: none;
+}
+.members li {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.2rem 0.25rem 0.2rem 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	font-size: 0.9rem;
+}
+.members button.remove {
+	padding: 0 0.4rem;
+	background: transparent;
+	color: var(--muted);
+	font-size: 1rem;
+	line-height: 1;
+}
+.members button.remove:hover {
+	color: var(--fg);
+}

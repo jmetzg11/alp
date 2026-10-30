@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"net/http"
+	"strconv"
 
 	"alp.jmetzg11/internal/models"
 	"github.com/a-h/templ"
@@ -30,6 +31,23 @@ func (app *application) account(r *http.Request) (models.Account, error) {
 		return models.Account{}, models.ErrNoRecord
 	}
 	return accounts[0], nil
+}
+
+// flashSettings sends the user back to Settings with a one-time message.
+func (app *application) flashSettings(w http.ResponseWriter, r *http.Request, msg string) {
+	app.sessionManager.Put(r.Context(), "flash", msg)
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// categoryID is the {id} in a /categories/{id}/... path. A bad one is a 404,
+// already written when ok is false.
+func categoryID(w http.ResponseWriter, r *http.Request) (id int64, ok bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		http.NotFound(w, r)
+		return 0, false
+	}
+	return id, true
 }
 
 func (app *application) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {

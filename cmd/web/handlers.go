@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,6 +112,12 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	categories, err := app.categories.All(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
 	sections := []views.AnalysisSection{
 		{Kind: "all", Title: "All posts"},
 		{Kind: "started", Title: "Collabs I started"},
@@ -130,7 +137,7 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, sections))
+	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, categories, sections))
 }
 
 // settings shows the company's connected accounts and the Connect link.
@@ -143,10 +150,134 @@ func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	categories, err := app.categories.All(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	partners, err := app.igPosts.Partners(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
 	// Pop so the message shows once
 	flash := app.sessionManager.PopString(r.Context(), "flash")
 
-	app.render(w, r, http.StatusOK, views.Settings(flash, accounts))
+	app.render(w, r, http.StatusOK, views.Settings(flash, accounts, categories, partners))
+}
+
+// The category forms on Settings all post back there, with a flash when
+// something's wrong.
+
+func (app *application) categoryCreatePost(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if name == "" {
+		app.flashSettings(w, r, "Give the category a name.")
+		return
+	}
+
+	err := app.categories.Insert(r.Context(), name)
+	if errors.Is(err, models.ErrDuplicateName) {
+		app.flashSettings(w, r, "There's already a category called "+name+".")
+		return
+	}
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+func (app *application) categoryRenamePost(w http.ResponseWriter, r *http.Request) {
+	id, ok := categoryID(w, r)
+	if !ok {
+		return
+	}
+
+	name := strings.TrimSpace(r.PostFormValue("name"))
+	if name == "" {
+		app.flashSettings(w, r, "A category needs a name.")
+		return
+	}
+
+	err := app.categories.Rename(r.Context(), id, name)
+	if errors.Is(err, models.ErrDuplicateName) {
+		app.flashSettings(w, r, "There's already a category called "+name+".")
+		return
+	}
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+func (app *application) categoryDeletePost(w http.ResponseWriter, r *http.Request) {
+	id, ok := categoryID(w, r)
+	if !ok {
+		return
+	}
+
+	err := app.categories.Delete(r.Context(), id)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// categoryMemberAddPost adds a partner typed into the search box. It has to
+// be someone we've collabed with, so a typo doesn't add a name that never
+// matches a post.
+func (app *application) categoryMemberAddPost(w http.ResponseWriter, r *http.Request) {
+	id, ok := categoryID(w, r)
+	if !ok {
+		return
+	}
+
+	username := strings.TrimPrefix(strings.TrimSpace(r.PostFormValue("username")), "@")
+	if username == "" {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return
+	}
+
+	partners, err := app.igPosts.Partners(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	if !slices.Contains(partners, username) {
+		app.flashSettings(w, r, "No collab partner @"+username+".")
+		return
+	}
+
+	err = app.categories.AddMember(r.Context(), id, username)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+func (app *application) categoryMemberRemovePost(w http.ResponseWriter, r *http.Request) {
+	id, ok := categoryID(w, r)
+	if !ok {
+		return
+	}
+
+	err := app.categories.RemoveMember(r.Context(), id, r.PostFormValue("username"))
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 func (app *application) userLogin(w http.ResponseWriter, r *http.Request) {

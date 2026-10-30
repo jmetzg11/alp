@@ -11,23 +11,57 @@
 	flex-wrap: wrap;
 	gap: var(--space);
 }
-#partner-search {
-	max-width: 24rem;
-}
-.partners {
-	margin: 0;
-	padding: 0.5rem 0.75rem;
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	max-height: 10rem;
-	overflow-y: auto;
+/* The search box with the category toggles beside it */
+.picker {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.5rem 1rem;
+	align-items: center;
+	gap: 0.5rem;
 }
-.partners legend {
+#partner-search {
+	flex: 1;
+	max-width: 24rem;
+}
+.picker .category {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.4rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	color: var(--fg);
+	cursor: pointer;
+}
+.picker .category:has(input:checked) {
+	border-color: var(--accent);
+	background: #e7f0ff;
+}
+/* Collapsible list of partner checkboxes */
+.partners-box {
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.partners-box summary {
+	padding: 0.5rem 0.75rem;
 	color: var(--muted);
 	font-size: 0.9rem;
+	cursor: pointer;
+}
+.partners-box .picked {
+	margin-left: 0.25rem;
+}
+/* resize: drag the bottom edge to show more names at once */
+.partners {
+	padding: 0.5rem 0.75rem;
+	border-top: 1px solid var(--border);
+	height: 10rem;
+	min-height: 4rem;
+	overflow-y: auto;
+	resize: vertical;
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: 0.5rem 1rem;
 }
 .partners label {
 	flex-direction: row;
