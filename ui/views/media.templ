@@ -59,12 +59,13 @@ templ post(kind string, p models.IGPost) {
 				<p class="caption">{ p.Caption }</p>
 			}
 			<dl class="metrics">
-				@metric("Likes", p.Likes)
-				@metric("Comments", p.Comments)
-				@metric("Views", p.Views)
-				@metric("Saves", p.Saves)
-				@metric("Shares", p.Shares)
-				@metric("Reposts", p.Reposts)
+				@metric("Likes", count(p.Likes))
+				@metric("Comments", count(p.Comments))
+				@metric("Views", count(p.Views))
+				@metric("Saves", count(p.Saves))
+				@metric("Shares", count(p.Shares))
+				@metric("Reposts", count(p.Reposts))
+				@metric("Engagement", percent(p.Engagement()))
 			</dl>
 			if kind == "started" {
 				<ul class="collaborators">
@@ -85,10 +86,10 @@ templ MediaError(msg string) {
 	<p class="form-error">{ msg }</p>
 }
 
-templ metric(name string, n *int) {
+templ metric(name, value string) {
 	<div>
 		<dt>{ name }</dt>
-		<dd>{ count(n) }</dd>
+		<dd>{ value }</dd>
 	</div>
 }
 
@@ -98,7 +99,28 @@ func count(n *int) string {
 	if n == nil {
 		return "—"
 	}
-	return strconv.Itoa(*n)
+	return commas(*n)
+}
+
+// commas writes 1234567 as 1,234,567.
+func commas(n int) string {
+	if n < 0 {
+		return "-" + commas(-n)
+	}
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// percent shows an engagement rate like 4.3%, or a dash when there were no
+// views to divide by.
+func percent(rate float64, ok bool) string {
+	if !ok {
+		return "—"
+	}
+	return strconv.FormatFloat(rate*100, 'f', 1, 64) + "%"
 }
 
 // image is the picture to show: the thumbnail for videos, the media itself

@@ -2,7 +2,6 @@ package views
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"alp.jmetzg11/internal/models"
@@ -72,20 +71,21 @@ templ Analysis(start, end string, selected, partners []string, sections []Analys
 
 templ grandTotals(t models.Totals) {
 	<dl class="grand-totals">
-		@total("Posts", t.Posts)
-		@total("Likes", t.Likes)
-		@total("Comments", t.Comments)
-		@total("Views", t.Views)
-		@total("Saves", t.Saves)
-		@total("Shares", t.Shares)
-		@total("Reposts", t.Reposts)
+		@total("Posts", commas(t.Posts))
+		@total("Likes", commas(t.Likes))
+		@total("Comments", commas(t.Comments))
+		@total("Views", commas(t.Views))
+		@total("Saves", commas(t.Saves))
+		@total("Shares", commas(t.Shares))
+		@total("Reposts", commas(t.Reposts))
+		@total("Engagement", percent(t.Engagement()))
 	</dl>
 }
 
-templ total(name string, n int) {
+templ total(name, value string) {
 	<div>
 		<dt>{ name }</dt>
-		<dd>{ strconv.Itoa(n) }</dd>
+		<dd>{ value }</dd>
 	</div>
 }
 
@@ -105,6 +105,7 @@ templ postTable(posts []models.IGPost) {
 				<span>Saves</span>
 				<span>Shares</span>
 				<span>Reposts</span>
+				<span>Engagement</span>
 			</div>
 			@totalsRow(models.Sum(posts))
 			for _, p := range posts {
@@ -118,6 +119,7 @@ templ postTable(posts []models.IGPost) {
 						<span>{ count(p.Saves) }</span>
 						<span>{ count(p.Shares) }</span>
 						<span>{ count(p.Reposts) }</span>
+						<span>{ percent(p.Engagement()) }</span>
 					</summary>
 					<div class="detail">
 						<a class="thumb" href={ templ.URL(p.Permalink) } target="_blank" rel="noopener">
@@ -141,13 +143,14 @@ templ postTable(posts []models.IGPost) {
 templ totalsRow(t models.Totals) {
 	<div class="row totals">
 		<span>Total</span>
-		<span>{ strconv.Itoa(t.Posts) } posts</span>
-		<span>{ strconv.Itoa(t.Likes) }</span>
-		<span>{ strconv.Itoa(t.Comments) }</span>
-		<span>{ strconv.Itoa(t.Views) }</span>
-		<span>{ strconv.Itoa(t.Saves) }</span>
-		<span>{ strconv.Itoa(t.Shares) }</span>
-		<span>{ strconv.Itoa(t.Reposts) }</span>
+		<span>{ commas(t.Posts) } posts</span>
+		<span>{ commas(t.Likes) }</span>
+		<span>{ commas(t.Comments) }</span>
+		<span>{ commas(t.Views) }</span>
+		<span>{ commas(t.Saves) }</span>
+		<span>{ commas(t.Shares) }</span>
+		<span>{ commas(t.Reposts) }</span>
+		<span>{ percent(t.Engagement()) }</span>
 	</div>
 }
 
