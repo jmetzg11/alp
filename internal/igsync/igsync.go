@@ -2,56 +2,51 @@ package igsync
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
+	"go.temporal.io/sdk/temporal"
 )
 
+// Syncer's FetchOwnPage and FetchCollabsPage are the Temporal activities,
+// one page per call.
 type Syncer struct {
-	Meta  *meta.Client
-	Posts *models.IGPostModel
+	Meta     *meta.Client
+	Posts    *models.IGPostModel
+	Accounts *models.AccountModel
 }
 
-func (s *Syncer) FetchOwnPage(ctx context.Context, a models.Account, after string, since time.Time) (string, error) {
-	page, err := s.Meta.Media(a.IGUserID, a.AccessToken, after)
+// The activities take the account's id, not the Account: Temporal stores
+// activity inputs in its history, and the Account has the access token.
+func (s *Syncer) FetchOwnPage(ctx context.Context, accountID int64, after string, since time.Time) (string, error) {
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.Media)
+}
+
+func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after string, since time.Time) (string, error) {
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMedia)
+}
+
+func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (string, error) {
+	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
-		return "", err
+		return "", nonRetryable(err)
+	}
+	page, err := list(a.IGUserID, a.AccessToken, after)
+	if err != nil {
+		return "", nonRetryable(err)
 	}
 	return s.savePage(ctx, a, page, since)
 }
 
-func (s *Syncer) FetchCollabsPage(ctx context.Context, a models.Account, after string, since time.Time) (string, error) {
-	page, err := s.Meta.CollaborativeMedia(a.IGUserID, a.AccessToken, after)
-	if err != nil {
-		return "", err
+// nonRetryable tells Temporal not to retry errors that won't fix themselves:
+// the account was deleted, or it has to connect again.
+func nonRetryable(err error) error {
+	if errors.Is(err, models.ErrNoRecord) || errors.Is(err, meta.ErrInvalidToken) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "", err)
 	}
-	return s.savePage(ctx, a, page, since)
-}
-
-// FetchOwn and FetchCollabs page until done, for running by hand. The
-// workflows call the Page functions so each page is its own activity.
-func (s *Syncer) FetchOwn(ctx context.Context, a models.Account, since time.Time) error {
-	return fetchAll(func(after string) (string, error) {
-		return s.FetchOwnPage(ctx, a, after, since)
-	})
-}
-
-func (s *Syncer) FetchCollabs(ctx context.Context, a models.Account, since time.Time) error {
-	return fetchAll(func(after string) (string, error) {
-		return s.FetchCollabsPage(ctx, a, after, since)
-	})
-}
-
-func fetchAll(fetchPage func(after string) (string, error)) error {
-	after := ""
-	for {
-		next, err := fetchPage(after)
-		if err != nil || next == "" {
-			return err
-		}
-		after = next
-	}
+	return err
 }
 
 // savePage upserts posts until it reaches one posted before since. Pages are

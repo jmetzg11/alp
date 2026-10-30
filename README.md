@@ -1,78 +1,76 @@
-We need quick queries by time, specific user(s), our posts, our posts where we invite people to collab, and posts where we were invited to collab.
+# alp
 
-Meta API are slow and limited.
+Instagram collab dashboard for alppouch. Go, HTMX, templ, Postgres (Supabase), Temporal.
+The plan and progress are in [PLAN.md](PLAN.md).
 
-Proposal:
-sync data to our db. Have temporal workflows page through Meta's lists and upsert what they see.
+## Local
 
-## Plan
+```
+make run      # migrations, then air on http://localhost:4000
+make check    # templ generate, fmt, vet, test
+make migration name=create_x
+```
 
-Two workflows, one per endpoint:
+Env vars are in `.env` (copy `.env.example`).
 
-- **FetchOwn** (`/media`): our posts, with the collaborators we invited
-- **FetchCollabs** (`/collaborative_media`): posts other accounts invited us to
+## Fly apps
 
-Both take a `since` cutoff. They page newest first, 10 posts per page (Meta rejects bigger pages on `/collaborative_media`), upsert every post on the page, sleep, and get the next page. They stop at the first post older than `since` or at the end of the list.
+All private except `meta-alp`. They talk over Fly's private network.
 
-Every post a run passes gets fresh counts, `media_url`/`thumbnail_url` (signed CDN links that expire) and usernames, so the same run picks up new posts and refreshes old ones. How fresh a post stays depends on how far back each schedule reaches:
+| App | What | Port |
+|---|---|---|
+| `meta-alp` | `app` process: `cmd/web`. `worker` process: `cmd/worker` | 4000 |
+| `alp-temporal` | Temporal server, with its own Postgres | 7233 (gRPC) |
+| `alp-temporal-ui` | `temporalio/ui` | 8080 |
 
-| Every    | `since`     |
-|----------|-------------|
-| 12 hours | 1 day ago   |
-| 1 day    | 1 week ago  |
-| 1 week   | 1 month ago |
-| 1 month  | 1 year ago  |
+The worker and web use `TEMPORAL_ADDRESS=alp-temporal.flycast:7233`. Empty means `localhost:7233`.
 
-Four schedules per workflow, eight in total. Roughly 2.5 calls per day for each new post per day, per endpoint. We only keep the last year of posts.
+Never give `alp-temporal` or `alp-temporal-ui` a public IP. Temporal has no login.
 
-- The first 1 year run is the backfill. Start it by hand when an account connects instead of waiting a month.
-- A missed run fixes itself: the next longer schedule covers the same posts.
-- Deleted posts stop showing up in the lists. Their rows stay with their last counts.
+## Temporal UI
 
-The app reads only from our db, never from Meta.
+```
+fly proxy 8080 -a alp-temporal-ui
+```
 
-### 1. Schema
+Then open http://localhost:8080.
 
-- [x] `ig_posts`: one row per post, ours or one we were invited to
-  - `ig_media_id` (unique), `ig_user_id` + `username` (who posted it), caption, `media_url`, `thumbnail_url`, permalink, `posted_at`
-  - current counts: likes, comments, views, saves, shares, reposts
-- [x] `ig_post_collabs (post_id, ig_user_id, username, alp_made_invite, invite_status)`: the other side of each collab
-  - `alp_made_invite = true`: our post, we invited them, `invite_status` is their answer
-  - `alp_made_invite = false`: their post, they invited us, `invite_status` is NULL (`/collaborative_media` doesn't return collaborators)
-- [x] Indexes: `posted_at DESC`, and `ig_user_id` and `username` on both tables
-- [x] `models.IGPostModel.Save`: upserts a page by `ig_media_id` in one transaction. Collab rows are deleted and inserted again so a renamed username doesn't leave a stale row.
+## Temporal CLI
 
-Only `alppouch` for now.
+Proxy the server first, then the `temporal` CLI works against localhost:
 
-### 2. Sync logic in `internal/igsync` (plain Go, no Temporal yet)
+```
+fly proxy 7233 -a alp-temporal
+temporal workflow list
+```
 
-- [x] `FetchOwnPage` / `FetchCollabsPage(account, after, since)`: one page, returns the next cursor or `""` when done
-- [x] `FetchOwn` / `FetchCollabs(account, since)`: loop over pages, for running by hand
-- [ ] Rate limits: read the `X-Business-Use-Case-Usage` header in `meta.Client.get` and log it, so we see real usage before tuning the schedules
+Start a run by hand (the backfill):
 
-### 3. Worker and workflows
+```
+temporal workflow start \
+  --type Sync --task-queue igsync \
+  --workflow-id backfill-own \
+  --input '{"AccountID":1,"Collabs":false,"LookbackDays":365}'
+```
 
-No local Temporal: we deploy and check the db after the first run. The upserts are safe to run again, so a bad run is fixed by fixing the code and running it again.
+- `LookbackDays`: how far back the run goes. The schedules use 1, 7, 30 and 365
+- `AccountID` is `accounts.id` in our db, not the IG user ID
+- `Collabs: true` syncs `/collaborative_media` instead of `/media`
 
-- [ ] `cmd/worker`: registers workflows and activities (`cmd/web` stays HTTP only)
-- [ ] Activities wrap `FetchOwnPage` / `FetchCollabsPage`, one page per activity
-- [ ] `meta.ErrInvalidToken` is a non-retryable error: the account has to reconnect
-- [ ] `FetchOwn` and `FetchCollabs` workflows: loop over page activities with `workflow.Sleep` between them, continue-as-new every N pages so the 1 year run's history stays small
-- [ ] The eight schedules from the table above
-- [ ] When an account connects, start both with a 1 year `since` right away
+Schedules: same input, plus `--schedule-id` and `--interval`. Keep the commands in a script so they're in git:
 
-### 4. Deploy to Fly
+```
+temporal schedule create \
+  --schedule-id sync-own-12h --interval 12h \
+  --workflow-type Sync --task-queue igsync \
+  --input '{"AccountID":1,"Collabs":false,"LookbackDays":1}'
+```
 
-- [ ] Temporal server as its own Fly app, with its own database for persistence
-- [ ] Worker as a second process group in the alp app
-- [ ] Start the 1 year runs for alppouch and check the data in the db
+## Gotchas
 
-## Open questions
-
-- Does `/collaborative_media` sort by when the post was made or when we were invited? If an invite arrives for an older post, it's still saved, but a run could stop early at the age cutoff.
-
-## Later
-
-- App reads from the db: replace the Meta calls in the handlers with db queries (by time, by user(s), our posts, our posts with collabs, posts we were invited to)
-- Metric history (`media_snapshots`) to show growth over time
-- ALP's own answer on partner posts: `GET /<media-id>?fields=collaborators{...}` returns it, but that's one call per post
+- Workflow code must be deterministic: `workflow.Now`/`workflow.Sleep`, never `time.Now`/`time.Sleep`. All I/O goes in activities.
+- Changing workflow code while runs are open can break their replay. Let them finish first.
+- If the workflow type or task queue name doesn't match what the worker registered, runs start and sit there forever.
+- Activities take the account ID, not the token, so tokens never land in Temporal's history.
+- The worker logs `meta usage` with Meta's rate limit header. Check it before tuning the schedules.
+- Meta Graph API test queries are in `notes.txt`.

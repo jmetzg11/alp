@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -70,6 +71,12 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 		return fmt.Errorf("meta: GET %s: %w", path, errors.Unwrap(err))
 	}
 	defer resp.Body.Close()
+
+	// Percent of Meta's rate limit used so far. Logged so we can see real
+	// usage before tuning the sync schedules.
+	if usage := resp.Header.Get("X-Business-Use-Case-Usage"); usage != "" {
+		slog.Info("meta usage", "path", path, "usage", usage)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
