@@ -4,10 +4,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
-	"slices"
+	"strconv"
 	"strings"
 
-	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
 	"alp.jmetzg11/ui/views"
 )
@@ -48,41 +47,34 @@ func (app *application) posts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// after is the cursor from the Load more button, empty for the first page
-	after := r.URL.Query().Get("after")
-
-	var page meta.MediaPage
-	if kind == "invited" {
-		page, err = app.meta.CollaborativeMedia(account.IGUserID, account.AccessToken, after)
-	} else {
-		page, err = app.meta.Media(account.IGUserID, account.AccessToken, after)
+	// page comes from the Load more button, missing for the first page
+	page, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || page < 1 {
+		page = 1
 	}
+
+	posts, more, err := app.igPosts.Page(r.Context(), account.IGUserID, kind, page)
 
 	// The section is a fragment inside the page, so show errors there instead
 	// of a bare 500 that HTMX would ignore
-	if errors.Is(err, meta.ErrInvalidToken) {
-		app.render(w, r, http.StatusOK, views.MediaError("The Instagram connection stopped working. Reconnect it in Settings."))
-		return
-	}
 	if err != nil {
 		app.logger.Error(err.Error(), "method", r.Method, "uri", r.URL.RequestURI())
-		app.render(w, r, http.StatusOK, views.MediaError("Couldn't load posts from Instagram. Try again in a minute."))
+		app.render(w, r, http.StatusOK, views.MediaError("Couldn't load posts. Try again in a minute."))
 		return
 	}
 
-	media := page.Media
-	if kind == "started" {
-		media = slices.DeleteFunc(media, func(m meta.Media) bool {
-			return len(m.Collaborators.Data) == 0
-		})
+	// next is the page the Load more button asks for, 0 when there isn't one
+	next := 0
+	if more {
+		next = page + 1
 	}
 
 	// Later pages are just more posts, added to the end of the list
-	if after != "" {
-		app.render(w, r, http.StatusOK, views.MediaItems(kind, media, page.Next))
+	if page > 1 {
+		app.render(w, r, http.StatusOK, views.MediaItems(kind, posts, next))
 		return
 	}
-	app.render(w, r, http.StatusOK, views.MediaList(kind, media, page.Next))
+	app.render(w, r, http.StatusOK, views.MediaList(kind, posts, next))
 }
 
 // settings shows the company's connected accounts and the Connect link.

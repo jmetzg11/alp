@@ -19,6 +19,7 @@ type application struct {
 	users          *models.UserModel
 	companies      *models.CompanyModel
 	accounts       *models.AccountModel
+	igPosts        *models.IGPostModel
 	meta           *meta.Client
 	sessionManager *scs.SessionManager
 }
@@ -61,6 +62,7 @@ func main() {
 		users:          models.NewUserModel(supabaseURL, supabaseKey),
 		companies:      &models.CompanyModel{DB: db},
 		accounts:       &models.AccountModel{DB: db},
+		igPosts:        &models.IGPostModel{DB: db},
 		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),
 		sessionManager: sessionManager,
 	}

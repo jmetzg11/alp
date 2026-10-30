@@ -1,21 +1,21 @@
 package views
 
 import (
-	"net/url"
 	"strconv"
 	"strings"
 
-	"alp.jmetzg11/internal/meta"
+	"alp.jmetzg11/internal/models"
 )
 
 // MediaList is the inside of one home page section, sent back to HTMX: the
-// first page of posts. kind is "all", "started" or "invited".
-templ MediaList(kind string, media []meta.Media, next string) {
-	if len(media) == 0 && next == "" {
+// first page of posts. kind is "all", "started" or "invited". next is the
+// page Load more asks for, 0 when there are no more.
+templ MediaList(kind string, posts []models.IGPost, next int) {
+	if len(posts) == 0 && next == 0 {
 		<p class="empty">No posts.</p>
 	} else {
 		<ul class="posts">
-			@MediaItems(kind, media, next)
+			@MediaItems(kind, posts, next)
 		</ul>
 	}
 }
@@ -24,16 +24,16 @@ templ MediaList(kind string, media []meta.Media, next string) {
 // are more. The button swaps itself for the next page, so the list grows.
 // hx-target is set on the button because it would otherwise inherit the
 // section's.
-templ MediaItems(kind string, media []meta.Media, next string) {
-	for _, m := range media {
-		@post(kind, m)
+templ MediaItems(kind string, posts []models.IGPost, next int) {
+	for _, p := range posts {
+		@post(kind, p)
 	}
-	if next != "" {
+	if next != 0 {
 		<li class="more">
 			<button
 				type="button"
 				class="secondary"
-				hx-get={ "/posts/" + kind + "?after=" + url.QueryEscape(next) }
+				hx-get={ "/posts/" + kind + "?page=" + strconv.Itoa(next) }
 				hx-target="closest li"
 				hx-swap="outerHTML"
 			>Load more</button>
@@ -41,37 +41,37 @@ templ MediaItems(kind string, media []meta.Media, next string) {
 	}
 }
 
-templ post(kind string, m meta.Media) {
+templ post(kind string, p models.IGPost) {
 	<li class="post">
-		<a class="thumb" href={ templ.URL(m.Permalink) } target="_blank" rel="noopener">
-			if m.Image() != "" {
-				<img src={ m.Image() } alt="" loading="lazy"/>
+		<a class="thumb" href={ templ.URL(p.Permalink) } target="_blank" rel="noopener">
+			if image(p) != "" {
+				<img src={ image(p) } alt="" loading="lazy"/>
 			}
 		</a>
 		<div class="post-body">
 			<p class="post-meta">
-				{ m.Timestamp.Format("Jan 2, 2006") } · { mediaLabel(m) }
+				{ p.PostedAt.Format("Jan 2, 2006") }
 				if kind == "invited" {
-					· by { "@" + m.Username }
+					· by { "@" + p.Username }
 				}
 			</p>
-			if m.Caption != "" {
-				<p class="caption">{ m.Caption }</p>
+			if p.Caption != "" {
+				<p class="caption">{ p.Caption }</p>
 			}
 			<dl class="metrics">
-				@metric("Likes", m.Likes())
-				@metric("Comments", m.Comments())
-				@metric("Views", m.TotalViewsCount)
-				@metric("Saves", m.SavedCount)
-				@metric("Shares", m.SharesCount)
-				@metric("Reposts", m.RepostsCount)
+				@metric("Likes", p.Likes)
+				@metric("Comments", p.Comments)
+				@metric("Views", p.Views)
+				@metric("Saves", p.Saves)
+				@metric("Shares", p.Shares)
+				@metric("Reposts", p.Reposts)
 			</dl>
 			if kind == "started" {
 				<ul class="collaborators">
-					for _, c := range m.Collaborators.Data {
+					for _, c := range p.Collabs {
 						<li>
 							{ "@" + c.Username }
-							<span class={ "status", strings.ToLower(c.InviteStatus) }>{ c.InviteStatus }</span>
+							<span class={ "status", strings.ToLower(string(c.InviteStatus)) }>{ string(c.InviteStatus) }</span>
 						</li>
 					}
 				</ul>
@@ -80,7 +80,7 @@ templ post(kind string, m meta.Media) {
 	</li>
 }
 
-// MediaError replaces a section's posts when Instagram couldn't be reached.
+// MediaError replaces a section's posts when they couldn't be loaded.
 templ MediaError(msg string) {
 	<p class="form-error">{ msg }</p>
 }
@@ -101,15 +101,11 @@ func count(n *int) string {
 	return strconv.Itoa(*n)
 }
 
-func mediaLabel(m meta.Media) string {
-	switch {
-	case m.MediaProductType == "REELS":
-		return "Reel"
-	case m.MediaType == "CAROUSEL_ALBUM":
-		return "Carousel"
-	case m.MediaType == "VIDEO":
-		return "Video"
-	default:
-		return "Photo"
+// image is the picture to show: the thumbnail for videos, the media itself
+// otherwise.
+func image(p models.IGPost) string {
+	if p.ThumbnailURL != "" {
+		return p.ThumbnailURL
 	}
+	return p.MediaURL
 }

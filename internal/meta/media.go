@@ -41,15 +41,6 @@ type Collaborator struct {
 	InviteStatus string `json:"invite_status"` // Accepted, Pending, Declined
 }
 
-// Image is the picture to show: the thumbnail for videos, the media itself
-// otherwise.
-func (m Media) Image() string {
-	if m.ThumbnailURL != "" {
-		return m.ThumbnailURL
-	}
-	return m.MediaURL
-}
-
 // Likes and Comments prefer the totals, which count every copy of a collab.
 func (m Media) Likes() *int {
 	if m.TotalLikeCount != nil {
