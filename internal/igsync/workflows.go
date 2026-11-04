@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -27,31 +28,31 @@ type SyncInput struct {
 // Sync pages through one of the account's lists, then records the run,
 // whether it worked or not.
 func Sync(ctx workflow.Context, in SyncInput) error {
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: time.Minute,
-		// If a page keeps failing, give up: the next scheduled run covers
-		// the same posts.
-		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 5},
-	})
+	ctx = withActivityOptions(ctx)
 
 	if in.Since.IsZero() {
 		now := workflow.Now(ctx)
 		in.Since = now.AddDate(0, 0, -in.LookbackDays)
-		in.Run = models.SyncRun{Collabs: in.Collabs, LookbackDays: in.LookbackDays, StartedAt: now}
+		in.Run = models.SyncRun{Kind: models.SyncRunPosts, Collabs: in.Collabs, LookbackDays: in.LookbackDays, StartedAt: now}
 	}
 
 	err := fetchPages(ctx, &in)
 	if workflow.IsContinueAsNewError(err) {
 		return err
 	}
+	return recordRun(ctx, in.Run, err)
+}
 
-	in.Run.FinishedAt = workflow.Now(ctx)
+// recordRun saves the run for the logs page. err is how the run ended, and it's
+// what the workflow returns, so a failed run still shows as failed in Temporal.
+func recordRun(ctx workflow.Context, run models.SyncRun, err error) error {
+	run.FinishedAt = workflow.Now(ctx)
 	if err != nil {
-		in.Run.Error = errorMessage(err)
+		run.Error = errorMessage(err)
 	}
 
 	var s *Syncer
-	recordErr := workflow.ExecuteActivity(ctx, s.RecordRun, in.Run).Get(ctx, nil)
+	recordErr := workflow.ExecuteActivity(ctx, s.RecordRun, run).Get(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -95,6 +96,53 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 			return err
 		}
 	}
+}
+
+type DailyStatsInput struct {
+	AccountID int64
+	Days      int // how many days to fetch, going back from yesterday
+}
+
+// DailyStats saves one row per day, newest first, then records the run. The
+// schedule asks for a few days so Meta's late updates and a missed run get
+// filled in. A one-off run with a lot of days is the backfill.
+func DailyStats(ctx workflow.Context, in DailyStatsInput) error {
+	ctx = withActivityOptions(ctx)
+
+	run := models.SyncRun{Kind: models.SyncRunStats, LookbackDays: in.Days, StartedAt: workflow.Now(ctx)}
+	err := fetchDays(ctx, in, &run)
+	return recordRun(ctx, run, err)
+}
+
+func fetchDays(ctx workflow.Context, in DailyStatsInput, run *models.SyncRun) error {
+	var s *Syncer
+	yesterday := meta.Yesterday(workflow.Now(ctx))
+
+	for i := range in.Days {
+		if i > 0 {
+			err := workflow.Sleep(ctx, pause)
+			if err != nil {
+				return err
+			}
+		}
+
+		date := yesterday.AddDate(0, 0, -i).Format(time.DateOnly)
+		err := workflow.ExecuteActivity(ctx, s.FetchDay, in.AccountID, date, i == 0).Get(ctx, nil)
+		if err != nil {
+			return err
+		}
+		run.Pages++
+	}
+	return nil
+}
+
+func withActivityOptions(ctx workflow.Context) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute,
+		// If something keeps failing, give up: the next scheduled run covers
+		// the same data.
+		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 5},
+	})
 }
 
 // errorMessage is the activity's own error, without the Temporal wrapping

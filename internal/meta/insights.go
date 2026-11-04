@@ -1,0 +1,110 @@
+package meta
+
+import (
+	"net/url"
+	"strconv"
+	"time"
+	_ "time/tzdata" // the Docker image has no timezone files
+)
+
+// Meta's insights days run on Pacific time. Days are passed around as midnight
+// UTC on that date, so the date doesn't shift when they're formatted.
+var pacific = loadPacific()
+
+func loadPacific() *time.Location {
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
+// Yesterday is the last full day on Meta's clock.
+func Yesterday(now time.Time) time.Time {
+	y, m, d := now.In(pacific).Date()
+	return time.Date(y, m, d-1, 0, 0, 0, 0, time.UTC)
+}
+
+// pacificTime is the given hour on day, Pacific, as a Unix time for since and
+// until. It's one call so daylight saving is handled in one place.
+func pacificTime(day time.Time, hour int) string {
+	y, m, d := day.Date()
+	return strconv.FormatInt(time.Date(y, m, d, hour, 0, 0, 0, pacific).Unix(), 10)
+}
+
+// FollowersCount is how many followers the account has right now. Meta can't
+// say how many it had on an earlier day.
+func (c *Client) FollowersCount(igUserID, token string) (int, error) {
+	params := url.Values{}
+	params.Set("fields", "followers_count")
+
+	var data struct {
+		FollowersCount int `json:"followers_count"`
+	}
+	err := c.get(igUserID, params, token, &data)
+	return data.FollowersCount, err
+}
+
+// NewFollowers is the day's change in followers, nil if Meta doesn't have it
+// yet. Meta only keeps the last 30 days and refuses anything older.
+func (c *Client) NewFollowers(igUserID, token string, day time.Time) (*int, error) {
+	// Meta stamps each value with the midnight that ended its day, so a window
+	// from 1am to 1am the next day holds exactly this day's value
+	params := url.Values{}
+	params.Set("metric", "follower_count")
+	params.Set("period", "day")
+	params.Set("since", pacificTime(day, 1))
+	params.Set("until", pacificTime(day.AddDate(0, 0, 1), 1))
+
+	var data struct {
+		Data []struct {
+			Values []struct {
+				Value int `json:"value"`
+			} `json:"values"`
+		} `json:"data"`
+	}
+	err := c.get(igUserID+"/insights", params, token, &data)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(data.Data) == 0 || len(data.Data[0].Values) == 0 {
+		return nil, nil
+	}
+	return &data.Data[0].Values[0].Value, nil
+}
+
+// DayTotals is the day's views and interactions, nil for any Meta doesn't have
+// yet. These only come as one total per call, so a day takes a call of its own.
+func (c *Client) DayTotals(igUserID, token string, day time.Time) (views, interactions *int, err error) {
+	params := url.Values{}
+	params.Set("metric", "views,total_interactions")
+	params.Set("metric_type", "total_value")
+	params.Set("period", "day")
+	params.Set("since", pacificTime(day, 0))
+	params.Set("until", pacificTime(day.AddDate(0, 0, 1), 0))
+
+	var data struct {
+		Data []struct {
+			Name       string `json:"name"`
+			TotalValue struct {
+				Value int `json:"value"`
+			} `json:"total_value"`
+		} `json:"data"`
+	}
+	err = c.get(igUserID+"/insights", params, token, &data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, m := range data.Data {
+		value := m.TotalValue.Value
+		switch m.Name {
+		case "views":
+			views = &value
+		case "total_interactions":
+			interactions = &value
+		}
+	}
+	return views, interactions, nil
+}

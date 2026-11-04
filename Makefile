@@ -41,6 +41,6 @@ check:
 deploy: check
 	fly deploy --ha=false
 
-# Make the eight sync schedules and start the 1 year runs. Needs the temporal CLI
+# Make every schedule and start the backfills. Needs the temporal CLI
 schedules:
 	sh deploy/temporal/schedules.sh

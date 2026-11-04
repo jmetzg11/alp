@@ -10,13 +10,14 @@ import (
 	"go.temporal.io/sdk/temporal"
 )
 
-// Syncer's FetchOwnPage, FetchCollabsPage and RecordRun are the Temporal
-// activities. The fetches do one page per call.
+// Syncer's FetchOwnPage, FetchCollabsPage, RecordRun and FetchDay are the
+// Temporal activities. The page fetches do one page per call.
 type Syncer struct {
 	Meta     *meta.Client
 	Posts    *models.IGPostModel
 	Accounts *models.AccountModel
 	Runs     *models.SyncRunModel
+	Stats    *models.IGDailyStatsModel
 }
 
 // PageResult is what a fetch did. Next is the cursor for the following page,
@@ -41,6 +42,48 @@ func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after st
 // RecordRun saves the run for the logs page.
 func (s *Syncer) RecordRun(ctx context.Context, run models.SyncRun) error {
 	return s.Runs.Insert(ctx, run)
+}
+
+// followerDays is how far back to ask for new followers. Meta refuses anything
+// past its 30 days, and 28 is the most we've seen work.
+const followerDays = 28
+
+// FetchDay saves one day's stats. date is YYYY-MM-DD, and newest is true for
+// the latest day, the only one the current follower count belongs to.
+func (s *Syncer) FetchDay(ctx context.Context, accountID int64, date string, newest bool) error {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "", err)
+	}
+
+	a, err := s.Accounts.Get(ctx, accountID)
+	if err != nil {
+		return nonRetryable(err)
+	}
+
+	stats := models.IGDailyStats{Date: day}
+
+	stats.Views, stats.Interactions, err = s.Meta.DayTotals(a.IGUserID, a.AccessToken, day)
+	if err != nil {
+		return nonRetryable(err)
+	}
+
+	if day.After(time.Now().AddDate(0, 0, -followerDays)) {
+		stats.NewFollowers, err = s.Meta.NewFollowers(a.IGUserID, a.AccessToken, day)
+		if err != nil {
+			return nonRetryable(err)
+		}
+	}
+
+	if newest {
+		followers, err := s.Meta.FollowersCount(a.IGUserID, a.AccessToken)
+		if err != nil {
+			return nonRetryable(err)
+		}
+		stats.Followers = &followers
+	}
+
+	return s.Stats.Save(ctx, stats)
 }
 
 func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (PageResult, error) {

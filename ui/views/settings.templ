@@ -36,7 +36,7 @@ templ Settings(flash string, accounts []models.Account, categories []models.Cate
 // form posts to a /categories route that redirects back here.
 templ categorySection(categories []models.Category, partners []string) {
 	<section class="categories">
-		<h2>Categories</h2>
+		<h2>Instagram Categories</h2>
 		<form class="inline" method="post" action="/categories">
 			<input type="text" name="name" placeholder="New category name" aria-label="New category name" required/>
 			<button type="submit">Create</button>

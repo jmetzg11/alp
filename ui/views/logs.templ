@@ -46,8 +46,8 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 								} else {
 									<td class="failed">{ "failed: " + r.Error }</td>
 								}
-								<td class="number">{ strconv.Itoa(r.PostsSeen) }</td>
-								<td class="number">{ strconv.Itoa(r.PostsNew) }</td>
+								<td class="number">{ postCount(r, r.PostsSeen) }</td>
+								<td class="number">{ postCount(r, r.PostsNew) }</td>
 								<td class="number">{ usage(r.PeakUsagePct) }</td>
 							</tr>
 						}
@@ -60,13 +60,23 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 
 func syncName(r models.SyncRun) string {
 	name := "Own"
-	if r.Collabs {
+	if r.Kind == models.SyncRunStats {
+		name = "Daily stats"
+	} else if r.Collabs {
 		name = "Collabs"
 	}
 	if r.LookbackDays == 1 {
 		return name + ", 1 day"
 	}
 	return fmt.Sprintf("%s, %d days", name, r.LookbackDays)
+}
+
+// postCount is a post total for the table. Stats runs don't have any.
+func postCount(r models.SyncRun, n int) string {
+	if r.Kind == models.SyncRunStats {
+		return "–"
+	}
+	return strconv.Itoa(n)
 }
 
 func usage(pct *int) string {

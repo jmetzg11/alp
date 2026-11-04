@@ -48,10 +48,12 @@ func main() {
 		Posts:    &models.IGPostModel{DB: db},
 		Accounts: &models.AccountModel{DB: db},
 		Runs:     &models.SyncRunModel{DB: db},
+		Stats:    &models.IGDailyStatsModel{DB: db},
 	}
 
 	w := worker.New(c, igsync.TaskQueue, worker.Options{})
 	w.RegisterWorkflow(igsync.Sync)
+	w.RegisterWorkflow(igsync.DailyStats)
 	w.RegisterActivity(syncer)
 
 	err = w.Run(worker.InterruptCh())
