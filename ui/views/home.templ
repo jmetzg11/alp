@@ -197,9 +197,11 @@ func engagementChange(p models.Period) string {
 	return fmt.Sprintf("%+.1f pts vs %s", (this-previous)*100, previousLabel(p))
 }
 
+// previousLabel is the dates of the matching period right before this one.
 func previousLabel(p models.Period) string {
+	end := p.Start.AddDate(0, 0, -1).Format("Jan 2")
 	if p.Length() == 1 {
-		return "the day before"
+		return end
 	}
-	return fmt.Sprintf("previous %d days", p.Length())
+	return p.Start.AddDate(0, 0, -p.Length()).Format("Jan 2") + " – " + end
 }
