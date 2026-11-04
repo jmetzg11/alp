@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,9 +16,10 @@ func ping(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("OK"))
 }
 
-// home is the dashboard. Each section loads its posts with HTMX when opened.
+// home is the Instagram overview for a date range: the totals and the
+// followers graph. The form is a GET, so the dates stay in the URL.
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
-	_, err := app.account(r)
+	account, err := app.account(r)
 	if err != nil {
 		if errors.Is(err, models.ErrNoRecord) {
 			http.Redirect(w, r, "/settings", http.StatusSeeOther)
@@ -29,54 +29,30 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	app.render(w, r, http.StatusOK, views.Home())
-}
-
-// posts is one page of a dashboard section, newest first:
-//   - all: the account's own posts
-//   - started: its own posts that have collaborators
-//   - invited: other accounts' posts it was invited to collaborate on
-func (app *application) posts(w http.ResponseWriter, r *http.Request) {
-	kind := r.PathValue("kind")
-	if kind != "all" && kind != "started" && kind != "invited" {
-		http.NotFound(w, r)
-		return
-	}
-
-	account, err := app.account(r)
+	days, err := app.igDailyStats.All(r.Context())
 	if err != nil {
 		app.serverError(w, r, err)
 		return
 	}
 
-	// page comes from the Load more button, missing for the first page
-	page, err := strconv.Atoi(r.URL.Query().Get("page"))
-	if err != nil || page < 1 {
-		page = 1
-	}
-
-	posts, more, err := app.igPosts.Page(r.Context(), account.IGUserID, kind, page)
-
-	// The section is a fragment inside the page, so show errors there instead
-	// of a bare 500 that HTMX would ignore
+	// The last 30 days we have by default. A bad or missing date falls back.
+	query := r.URL.Query()
+	end, err := time.Parse(time.DateOnly, query.Get("end"))
 	if err != nil {
-		app.logger.Error(err.Error(), "method", r.Method, "uri", r.URL.RequestURI())
-		app.render(w, r, http.StatusOK, views.MediaError("Couldn't load posts. Try again in a minute."))
-		return
+		end = time.Now().UTC().Truncate(24 * time.Hour)
+		if len(days) > 0 {
+			end = days[len(days)-1].Date
+		}
+	}
+	start, err := time.Parse(time.DateOnly, query.Get("start"))
+	if err != nil || start.After(end) {
+		start = end.AddDate(0, 0, -29)
 	}
 
-	// next is the page the Load more button asks for, 0 when there isn't one
-	next := 0
-	if more {
-		next = page + 1
-	}
+	period := models.Summarize(days, start, end)
+	points := models.FollowerPoints(days, start, end)
 
-	// Later pages are just more posts, added to the end of the list
-	if page > 1 {
-		app.render(w, r, http.StatusOK, views.MediaItems(kind, posts, next))
-		return
-	}
-	app.render(w, r, http.StatusOK, views.MediaList(kind, posts, next))
+	app.render(w, r, http.StatusOK, views.Home(account.Username, period, points))
 }
 
 // analysis shows every post in a date range (last 30 days by default) in
@@ -155,6 +131,11 @@ func (app *application) logs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app.render(w, r, http.StatusOK, views.Logs(lastSuccess, runs))
+}
+
+// docs explains how the data gets updated.
+func (app *application) docs(w http.ResponseWriter, r *http.Request) {
+	app.render(w, r, http.StatusOK, views.Docs())
 }
 
 // settings shows the company's connected accounts and the Connect link.

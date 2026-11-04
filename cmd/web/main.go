@@ -20,6 +20,7 @@ type application struct {
 	companies      *models.CompanyModel
 	accounts       *models.AccountModel
 	igPosts        *models.IGPostModel
+	igDailyStats   *models.IGDailyStatsModel
 	categories     *models.CategoryModel
 	syncRuns       *models.SyncRunModel
 	meta           *meta.Client
@@ -65,6 +66,7 @@ func main() {
 		companies:      &models.CompanyModel{DB: db},
 		accounts:       &models.AccountModel{DB: db},
 		igPosts:        &models.IGPostModel{DB: db},
+		igDailyStats:   &models.IGDailyStatsModel{DB: db},
 		categories:     &models.CategoryModel{DB: db},
 		syncRuns:       &models.SyncRunModel{DB: db},
 		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),

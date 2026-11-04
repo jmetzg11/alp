@@ -1,0 +1,49 @@
+.docs {
+	max-width: 720px;
+	line-height: 1.55;
+}
+.docs h1 {
+	margin: 0 0 var(--space);
+	font-size: 1.5rem;
+}
+.docs h2 {
+	margin: calc(var(--space) * 1.75) 0 0.5rem;
+	font-size: 1.1rem;
+}
+.docs p {
+	margin: 0 0 var(--space);
+}
+.docs ul {
+	margin: 0 0 var(--space);
+	padding-left: 1.25rem;
+}
+.docs li {
+	margin-bottom: 0.4rem;
+}
+
+/* The table scrolls sideways on narrow screens */
+.docs .schedule {
+	margin-bottom: var(--space);
+	padding: var(--space);
+	overflow-x: auto;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.docs table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+.docs th,
+.docs td {
+	padding: 0.4rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+	white-space: nowrap;
+}
+.docs th {
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 400;
+}

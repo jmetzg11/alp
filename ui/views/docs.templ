@@ -1,0 +1,74 @@
+package views
+
+// Docs explains how the data gets updated, for people who don't read the code.
+// The schedules here come from deploy/temporal/schedules.sh, so change both.
+templ Docs() {
+	@Layout("Docs", "docs.css") {
+		@Nav("docs")
+		<article class="docs">
+			<h1>How your data is updated</h1>
+			<p>
+				This site doesn't update live. It collects your data from Instagram
+				automatically throughout the day, so the numbers here can be a little
+				behind what you see in the Instagram app.
+			</p>
+			<h2>Home page</h2>
+			<p>
+				Your views, interactions and followers are updated once a day.
+			</p>
+			<ul>
+				<li>
+					<strong>The newest day is yesterday.</strong> Today's numbers aren't
+					final yet, so they show up tomorrow.
+				</li>
+				<li>
+					<strong>The last few days can change.</strong> Instagram sometimes
+					finishes counting late, so we check the last three days again every day.
+				</li>
+				<li>
+					<strong>Older follower counts are estimates.</strong> Instagram only
+					tells us today's total, so we work out past days from how many
+					followers you gained or lost each day.
+				</li>
+			</ul>
+			<h2>Analysis page</h2>
+			<p>
+				Your posts and collabs are updated on a schedule. New posts show up
+				within about 12 hours. Older posts are updated less often, because their
+				numbers don't change as much:
+			</p>
+			<div class="schedule">
+				<table>
+					<thead>
+						<tr>
+							<th>Post's age</th>
+							<th>Updated</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Up to 1 day</td>
+							<td>Twice a day</td>
+						</tr>
+						<tr>
+							<td>Up to 1 week</td>
+							<td>Once a day</td>
+						</tr>
+						<tr>
+							<td>Up to 1 month</td>
+							<td>Once a week</td>
+						</tr>
+						<tr>
+							<td>Up to 1 year</td>
+							<td>Once a month</td>
+						</tr>
+						<tr>
+							<td>Over 1 year</td>
+							<td>No longer updated</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</article>
+	}
+}

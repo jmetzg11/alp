@@ -114,39 +114,6 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 	return newPosts, nil
 }
 
-const postsPerPage = 10
-
-// Page is one page of a dashboard section, newest first, with each post's
-// collabs. more is true when there's another page after it. kind is:
-//   - all: the account's own posts
-//   - started: its own posts that have collaborators
-//   - invited: other accounts' posts (synced from collaborative_media)
-func (m *IGPostModel) Page(ctx context.Context, igUserID, kind string, page int) (posts []IGPost, more bool, err error) {
-	var where string
-	switch kind {
-	case "started":
-		where = `ig_user_id = $1 AND EXISTS (SELECT 1 FROM ig_post_collabs c WHERE c.post_id = ig_posts.id)`
-	case "invited":
-		where = `ig_user_id IS DISTINCT FROM $1`
-	default:
-		where = `ig_user_id = $1`
-	}
-
-	// One extra row tells us if there's a next page
-	posts, err = m.list(ctx, where, `LIMIT $2 OFFSET $3`, igUserID, postsPerPage+1, (page-1)*postsPerPage)
-	if err != nil {
-		return nil, false, err
-	}
-
-	if len(posts) > postsPerPage {
-		posts = posts[:postsPerPage]
-		more = true
-	}
-
-	err = m.addCollabs(ctx, posts)
-	return posts, more, err
-}
-
 // A RangeFilter picks the posts for one Analysis section.
 type RangeFilter struct {
 	IGUserID  string
@@ -174,7 +141,7 @@ func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error
 		where += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM ig_post_collabs c WHERE c.post_id = ig_posts.id AND c.username = ANY($%d))`, len(args))
 	}
 
-	posts, err := m.list(ctx, where, "", args...)
+	posts, err := m.list(ctx, where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -192,15 +159,14 @@ func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// list runs a posts query, newest first. limit is a LIMIT/OFFSET clause, or
-// "" for every row.
-func (m *IGPostModel) list(ctx context.Context, where, limit string, args ...any) ([]IGPost, error) {
+// list runs a posts query, newest first.
+func (m *IGPostModel) list(ctx context.Context, where string, args ...any) ([]IGPost, error) {
 	query := `
 		SELECT id, ig_media_id, COALESCE(ig_user_id, ''), username, caption, media_url,
 			thumbnail_url, permalink, posted_at, likes, comments, views, saves, shares, reposts
 		FROM ig_posts
 		WHERE ` + where + `
-		ORDER BY posted_at DESC, id DESC ` + limit
+		ORDER BY posted_at DESC, id DESC`
 
 	rows, err := m.DB.Query(ctx, query, args...)
 	if err != nil {

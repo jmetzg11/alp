@@ -80,6 +80,14 @@ button.secondary:hover {
 	display: flex;
 	gap: calc(var(--space) * 1.25);
 }
+.topbar button {
+	white-space: nowrap;
+}
+@media (max-width: 480px) {
+	.topbar nav {
+		gap: 0.75rem;
+	}
+}
 .topbar nav a {
 	color: var(--muted);
 	text-decoration: none;

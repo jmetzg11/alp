@@ -1,0 +1,46 @@
+package views
+
+import (
+	"strconv"
+
+	"alp.jmetzg11/internal/models"
+)
+
+// count shows a dash when Meta didn't send the number (hidden or not
+// available for this post), so it isn't mistaken for zero.
+func count(n *int) string {
+	if n == nil {
+		return "—"
+	}
+	return commas(*n)
+}
+
+// commas writes 1234567 as 1,234,567.
+func commas(n int) string {
+	if n < 0 {
+		return "-" + commas(-n)
+	}
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// percent shows an engagement rate like 4.3%, or a dash when there were no
+// views to divide by.
+func percent(rate float64, ok bool) string {
+	if !ok {
+		return "—"
+	}
+	return strconv.FormatFloat(rate*100, 'f', 1, 64) + "%"
+}
+
+// image is the picture to show: the thumbnail for videos, the media itself
+// otherwise.
+func image(p models.IGPost) string {
+	if p.ThumbnailURL != "" {
+		return p.ThumbnailURL
+	}
+	return p.MediaURL
+}
