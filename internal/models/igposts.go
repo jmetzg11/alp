@@ -50,14 +50,15 @@ type IGPostModel struct {
 }
 
 // Save upserts a page of posts in one transaction and replaces each post's
-// collab rows.
-func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) error {
+// collab rows. It returns how many posts weren't in the table yet.
+func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback(ctx)
 
+	// xmax is 0 on a row that was just inserted, and set on one that was updated
 	postQuery := `
 		INSERT INTO ig_posts (ig_media_id, ig_user_id, username, caption, media_url, thumbnail_url,
 			permalink, posted_at, likes, comments, views, saves, shares, reposts)
@@ -75,7 +76,7 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) error {
 			saves         = EXCLUDED.saves,
 			shares        = EXCLUDED.shares,
 			reposts       = EXCLUDED.reposts
-		RETURNING id`
+		RETURNING id, xmax = 0`
 
 	collabQuery := `
 		INSERT INTO ig_post_collabs (post_id, ig_user_id, username, alp_made_invite, invite_status)
@@ -83,26 +84,34 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) error {
 
 	for _, p := range posts {
 		var id int64
+		var inserted bool
 		err := tx.QueryRow(ctx, postQuery, p.IGMediaID, p.IGUserID, p.Username, p.Caption,
 			p.MediaURL, p.ThumbnailURL, p.Permalink, p.PostedAt, p.Likes, p.Comments,
-			p.Views, p.Saves, p.Shares, p.Reposts).Scan(&id)
+			p.Views, p.Saves, p.Shares, p.Reposts).Scan(&id, &inserted)
 		if err != nil {
-			return err
+			return 0, err
+		}
+		if inserted {
+			newPosts++
 		}
 
 		_, err = tx.Exec(ctx, `DELETE FROM ig_post_collabs WHERE post_id = $1`, id)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		for _, c := range p.Collabs {
 			_, err = tx.Exec(ctx, collabQuery, id, c.IGUserID, c.Username, c.AlpMadeInvite, string(c.InviteStatus))
 			if err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
 
-	return tx.Commit(ctx)
+	err = tx.Commit(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return newPosts, nil
 }
 
 const postsPerPage = 10

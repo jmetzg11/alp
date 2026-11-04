@@ -1,0 +1,91 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+
+	"alp.jmetzg11/internal/models"
+)
+
+// The longest normal gap between runs is 11.5 hours (12:30 to 00:00 UTC), so
+// past this the syncs have stopped.
+const syncStaleAfter = 14 * time.Hour
+
+// lastSuccess is nil until a run has worked.
+templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
+	@Layout("Logs", "logs.css") {
+		@Nav("logs")
+		if lastSuccess == nil {
+			<p class="form-error">No successful sync yet.</p>
+		} else if time.Since(*lastSuccess) > syncStaleAfter {
+			<p class="form-error">Last successful sync: { ago(*lastSuccess) }. The syncs may have stopped.</p>
+		} else {
+			<p class="last-sync">Last successful sync: { ago(*lastSuccess) }</p>
+		}
+		if len(runs) > 0 {
+			<div class="runs">
+				<table>
+					<thead>
+						<tr>
+							<th>Finished (UTC)</th>
+							<th>Sync</th>
+							<th>Result</th>
+							<th class="number">Posts</th>
+							<th class="number">New</th>
+							<th class="number">Meta usage</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range runs {
+							<tr>
+								<td class="when">{ r.FinishedAt.UTC().Format("Jan 2 15:04") }</td>
+								<td class="when">{ syncName(r) }</td>
+								if r.Error == "" {
+									<td>ok</td>
+								} else {
+									<td class="failed">{ "failed: " + r.Error }</td>
+								}
+								<td class="number">{ strconv.Itoa(r.PostsSeen) }</td>
+								<td class="number">{ strconv.Itoa(r.PostsNew) }</td>
+								<td class="number">{ usage(r.PeakUsagePct) }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}
+
+func syncName(r models.SyncRun) string {
+	name := "Own"
+	if r.Collabs {
+		name = "Collabs"
+	}
+	if r.LookbackDays == 1 {
+		return name + ", 1 day"
+	}
+	return fmt.Sprintf("%s, %d days", name, r.LookbackDays)
+}
+
+func usage(pct *int) string {
+	if pct == nil {
+		return "–"
+	}
+	return fmt.Sprintf("%d%%", *pct)
+}
+
+func ago(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}

@@ -10,32 +10,47 @@ import (
 	"go.temporal.io/sdk/temporal"
 )
 
-// Syncer's FetchOwnPage and FetchCollabsPage are the Temporal activities,
-// one page per call.
+// Syncer's FetchOwnPage, FetchCollabsPage and RecordRun are the Temporal
+// activities. The fetches do one page per call.
 type Syncer struct {
 	Meta     *meta.Client
 	Posts    *models.IGPostModel
 	Accounts *models.AccountModel
+	Runs     *models.SyncRunModel
+}
+
+// PageResult is what a fetch did. Next is the cursor for the following page,
+// empty when the run is done.
+type PageResult struct {
+	Next     string
+	Posts    int // posts saved
+	NewPosts int // of those, how many weren't in the table yet
+	UsagePct *int
 }
 
 // The activities take the account's id, not the Account: Temporal stores
 // activity inputs in its history, and the Account has the access token.
-func (s *Syncer) FetchOwnPage(ctx context.Context, accountID int64, after string, since time.Time) (string, error) {
+func (s *Syncer) FetchOwnPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
 	return s.fetchPage(ctx, accountID, after, since, s.Meta.Media)
 }
 
-func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after string, since time.Time) (string, error) {
+func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
 	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMedia)
 }
 
-func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (string, error) {
+// RecordRun saves the run for the logs page.
+func (s *Syncer) RecordRun(ctx context.Context, run models.SyncRun) error {
+	return s.Runs.Insert(ctx, run)
+}
+
+func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (PageResult, error) {
 	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
-		return "", nonRetryable(err)
+		return PageResult{}, nonRetryable(err)
 	}
 	page, err := list(a.IGUserID, a.AccessToken, after)
 	if err != nil {
-		return "", nonRetryable(err)
+		return PageResult{}, nonRetryable(err)
 	}
 	return s.savePage(ctx, a, page, since)
 }
@@ -51,7 +66,7 @@ func nonRetryable(err error) error {
 
 // savePage upserts posts until it reaches one posted before since. Pages are
 // newest first, so everything after it is older.
-func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.MediaPage, since time.Time) (string, error) {
+func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.MediaPage, since time.Time) (PageResult, error) {
 	done := page.Next == ""
 
 	var posts []models.IGPost
@@ -62,11 +77,16 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 		}
 		posts = append(posts, toPost(a, m))
 	}
-	err := s.Posts.Save(ctx, posts)
-	if err != nil || done {
-		return "", err
+	newPosts, err := s.Posts.Save(ctx, posts)
+	if err != nil {
+		return PageResult{}, err
 	}
-	return page.Next, nil
+
+	result := PageResult{Posts: len(posts), NewPosts: newPosts, UsagePct: page.UsagePct}
+	if !done {
+		result.Next = page.Next
+	}
+	return result, nil
 }
 
 func toPost(a models.Account, m meta.Media) models.IGPost {

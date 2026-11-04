@@ -140,6 +140,23 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, categories, sections))
 }
 
+// logs shows the latest sync runs and when one last worked.
+func (app *application) logs(w http.ResponseWriter, r *http.Request) {
+	runs, err := app.syncRuns.Recent(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	lastSuccess, err := app.syncRuns.LastSuccess(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	app.render(w, r, http.StatusOK, views.Logs(lastSuccess, runs))
+}
+
 // settings shows the company's connected accounts and the Connect link.
 func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")

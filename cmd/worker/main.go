@@ -47,6 +47,7 @@ func main() {
 		Meta:     meta.New(metaAppID, metaAppSecret, "", ""),
 		Posts:    &models.IGPostModel{DB: db},
 		Accounts: &models.AccountModel{DB: db},
+		Runs:     &models.SyncRunModel{DB: db},
 	}
 
 	w := worker.New(c, igsync.TaskQueue, worker.Options{})

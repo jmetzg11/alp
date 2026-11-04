@@ -21,6 +21,7 @@ type application struct {
 	accounts       *models.AccountModel
 	igPosts        *models.IGPostModel
 	categories     *models.CategoryModel
+	syncRuns       *models.SyncRunModel
 	meta           *meta.Client
 	sessionManager *scs.SessionManager
 }
@@ -65,6 +66,7 @@ func main() {
 		accounts:       &models.AccountModel{DB: db},
 		igPosts:        &models.IGPostModel{DB: db},
 		categories:     &models.CategoryModel{DB: db},
+		syncRuns:       &models.SyncRunModel{DB: db},
 		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),
 		sessionManager: sessionManager,
 	}

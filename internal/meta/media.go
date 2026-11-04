@@ -81,8 +81,9 @@ const (
 // A MediaPage is one page of posts, newest first. Next is the cursor to pass
 // as after for the following page, empty on the last page.
 type MediaPage struct {
-	Media []Media
-	Next  string
+	Media    []Media
+	Next     string
+	UsagePct *int // highest rate limit percent, nil if Meta didn't send it
 }
 
 // Media lists the account's own posts, with their collaborators.
@@ -116,12 +117,12 @@ func (c *Client) listMedia(path, fields, token, after string) (MediaPage, error)
 			Next string `json:"next"` // empty on the last page
 		} `json:"paging"`
 	}
-	err := c.get(path, params, token, &data)
+	usagePct, err := c.getUsage(path, params, token, &data)
 	if err != nil {
 		return MediaPage{}, err
 	}
 
-	page := MediaPage{Media: data.Data}
+	page := MediaPage{Media: data.Data, UsagePct: usagePct}
 	if data.Paging.Next != "" {
 		page.Next = data.Paging.Cursors.After
 	}

@@ -56,6 +56,12 @@ func (c *Client) proof(token string) string {
 // get calls GET graphURL/path and decodes the JSON response into dst.
 // If token is set it's sent with its appsecret_proof.
 func (c *Client) get(path string, params url.Values, token string, dst any) error {
+	_, err := c.getUsage(path, params, token, dst)
+	return err
+}
+
+// getUsage is get that also returns the rate limit percent from logUsage.
+func (c *Client) getUsage(path string, params url.Values, token string, dst any) (*int, error) {
 	if params == nil {
 		params = url.Values{}
 	}
@@ -68,13 +74,14 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 	if err != nil {
 		// The *url.Error holds the full URL, which has the token or app
 		// secret in it. Unwrap it so secrets never end up in the logs.
-		return fmt.Errorf("meta: GET %s: %w", path, errors.Unwrap(err))
+		return nil, fmt.Errorf("meta: GET %s: %w", path, errors.Unwrap(err))
 	}
 	defer resp.Body.Close()
 
 	// Logged so we can see real usage before tuning the sync schedules.
+	var usagePct *int
 	if h := resp.Header.Get("X-Business-Use-Case-Usage"); h != "" {
-		logUsage(path, h)
+		usagePct = logUsage(path, h)
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -86,17 +93,18 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 		}
 		json.NewDecoder(resp.Body).Decode(&e)
 		if e.Error.Code == 190 {
-			return ErrInvalidToken
+			return usagePct, ErrInvalidToken
 		}
-		return fmt.Errorf("meta: GET %s: %s: %s (code %d)", path, resp.Status, e.Error.Message, e.Error.Code)
+		return usagePct, fmt.Errorf("meta: GET %s: %s: %s (code %d)", path, resp.Status, e.Error.Message, e.Error.Code)
 	}
 
-	return json.NewDecoder(resp.Body).Decode(dst)
+	return usagePct, json.NewDecoder(resp.Body).Decode(dst)
 }
 
 // logUsage logs Meta's X-Business-Use-Case-Usage header: the percent of each
-// rate limit used so far, keyed by business ID. Meta throttles at 100.
-func logUsage(path, header string) {
+// rate limit used so far, keyed by business ID. Meta throttles at 100. It
+// returns the highest percent, or nil if the header can't be read.
+func logUsage(path, header string) *int {
 	var usage map[string][]struct {
 		CallCount  int `json:"call_count"`
 		CPUTime    int `json:"total_cputime"`
@@ -105,13 +113,21 @@ func logUsage(path, header string) {
 	}
 	if err := json.Unmarshal([]byte(header), &usage); err != nil {
 		slog.Warn("meta usage", "path", path, "header", header)
-		return
+		return nil
 	}
+
+	var peak *int
 	for _, limits := range usage {
 		for _, l := range limits {
 			slog.Info("meta usage", "path", path,
 				"calls_pct", l.CallCount, "cpu_pct", l.CPUTime,
 				"time_pct", l.TotalTime, "regain_mins", l.RegainMins)
+
+			pct := max(l.CallCount, l.CPUTime, l.TotalTime)
+			if peak == nil || pct > *peak {
+				peak = &pct
+			}
 		}
 	}
+	return peak
 }
