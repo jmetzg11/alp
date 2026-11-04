@@ -94,23 +94,20 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sections := []views.AnalysisSection{
-		{Kind: "all", Title: "All posts"},
-		{Kind: "started", Title: "Collabs I started"},
-		{Kind: "invited", Title: "Collabs I was invited to"},
+	posts, err := app.igPosts.Range(r.Context(), models.RangeFilter{
+		From:      start,
+		To:        end.AddDate(0, 0, 1), // through the end of the end day
+		Usernames: usernames,
+	})
+	if err != nil {
+		app.serverError(w, r, err)
+		return
 	}
-	for i := range sections {
-		sections[i].Posts, err = app.igPosts.Range(r.Context(), models.RangeFilter{
-			IGUserID:  account.IGUserID,
-			Kind:      sections[i].Kind,
-			From:      start,
-			To:        end.AddDate(0, 0, 1), // through the end of the end day
-			Usernames: usernames,
-		})
-		if err != nil {
-			app.serverError(w, r, err)
-			return
-		}
+
+	sections := []views.AnalysisSection{
+		{Title: "All posts", Posts: posts},
+		{Title: "Collabs I started", Posts: models.Started(posts, account.IGUserID)},
+		{Title: "Collabs I was invited to", Posts: models.Invited(posts, account.IGUserID)},
 	}
 
 	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, categories, sections))

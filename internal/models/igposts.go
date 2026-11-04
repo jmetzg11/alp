@@ -114,10 +114,8 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 	return newPosts, nil
 }
 
-// A RangeFilter picks the posts for one Analysis section.
+// A RangeFilter picks the posts for the Analysis page.
 type RangeFilter struct {
-	IGUserID  string
-	Kind      string    // all (ours and invited), started or invited
 	From, To  time.Time // To is exclusive
 	Usernames []string  // collab partners; empty means everyone
 }
@@ -126,15 +124,6 @@ type RangeFilter struct {
 func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error) {
 	args := []any{f.From, f.To}
 	where := `posted_at >= $1 AND posted_at < $2`
-
-	switch f.Kind {
-	case "started":
-		args = append(args, f.IGUserID)
-		where += fmt.Sprintf(` AND ig_user_id = $%d AND EXISTS (SELECT 1 FROM ig_post_collabs c WHERE c.post_id = ig_posts.id)`, len(args))
-	case "invited":
-		args = append(args, f.IGUserID)
-		where += fmt.Sprintf(` AND ig_user_id IS DISTINCT FROM $%d`, len(args))
-	}
 
 	if len(f.Usernames) > 0 {
 		args = append(args, f.Usernames)
@@ -148,6 +137,28 @@ func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error
 
 	err = m.addCollabs(ctx, posts)
 	return posts, err
+}
+
+// Started is the posts we made and have collabs on. igUserID is our account.
+func Started(posts []IGPost, igUserID string) []IGPost {
+	var started []IGPost
+	for _, p := range posts {
+		if p.IGUserID == igUserID && len(p.Collabs) > 0 {
+			started = append(started, p)
+		}
+	}
+	return started
+}
+
+// Invited is the posts someone else made, that we were invited to.
+func Invited(posts []IGPost, igUserID string) []IGPost {
+	var invited []IGPost
+	for _, p := range posts {
+		if p.IGUserID != igUserID {
+			invited = append(invited, p)
+		}
+	}
+	return invited
 }
 
 // Partners lists everyone we've collabed with, either way.

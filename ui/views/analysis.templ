@@ -8,10 +8,8 @@ import (
 	"alp.jmetzg11/internal/models"
 )
 
-// An AnalysisSection is one table on the Analysis page. Kind is "all",
-// "started" or "invited".
+// An AnalysisSection is one table on the Analysis page.
 type AnalysisSection struct {
-	Kind  string
 	Title string
 	Posts []models.IGPost
 }
