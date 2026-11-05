@@ -124,13 +124,13 @@ func (c *Client) DiscoveryMedia(igUserID, username, token, after string) (MediaP
 			} `json:"media"`
 		} `json:"business_discovery"`
 	}
-	usagePct, err := c.getUsage(igUserID, params, token, &data)
+	err := c.get(igUserID, params, token, &data)
 	if err != nil {
 		return MediaPage{}, err
 	}
 
 	found := data.BusinessDiscovery.Media
-	page := MediaPage{Media: found.Data, UsagePct: usagePct}
+	page := MediaPage{Media: found.Data}
 	// An empty page or a repeated cursor is the end of the feed
 	if len(found.Data) > 0 && found.Paging.Cursors.After != after {
 		page.Next = found.Paging.Cursors.After

@@ -41,6 +41,8 @@ fly proxy 8233 alp-temporal.flycast -a alp-temporal
 
 Then open http://localhost:8233.
 
+Open a run to see what it did. Each activity's result is that page: `Partner`, `Skipped`, `Oldest` (how far back it got) and `NoViews`, or the day's numbers for a stats run. The run's Result is the totals, and for Partner views the list of partners skipped. Details for those are in `fly logs -a meta-alp | grep "partner views"`.
+
 ## Temporal CLI
 
 Proxy the server first, then the `temporal` CLI works against localhost:
@@ -82,7 +84,7 @@ ACCOUNT_ID=4 make schedules     # another account
 
 The script is `deploy/temporal/schedules.sh`. It opens the `fly proxy` itself and needs the `temporal` CLI installed locally. It's safe to run again: each schedule is deleted and made fresh. Schedules live only in Temporal's SQLite file, so if the volume is lost, run it again.
 
-Times are UTC and staggered so no two start together. Collabs (`sync-collabs-*`) run 30 minutes after own, and partner views (`sync-views-*`) 45 minutes after:
+Times are UTC and staggered so no two start together. Collabs (`sync-collabs-*`) run 30 minutes after own, and partner views (`sync-views-*`) 45 minutes after. The 2 year runs get a day each instead: own on the 1st, collabs on the 2nd, partner views on the 3rd.
 
 | Schedule | When (UTC) | `LookbackDays` |
 |---|---|---|
@@ -91,7 +93,7 @@ Times are UTC and staggered so no two start together. Collabs (`sync-collabs-*`)
 | `sync-own-1w` | Monday 03:00 | 30 |
 | `sync-own-1m` | the 1st, 09:00 | 730 |
 
-Temporal's overlap policy (Skip, the default) only works within one schedule: a `sync-own-12h` run is skipped if the last `sync-own-12h` run is still going. Runs from different schedules can run at the same time, e.g. a 12h run during a 2 year run. That's harmless: posts are upserted on `ig_media_id`, and each run makes about one Meta call a minute.
+Temporal's overlap policy (Skip, the default) only works within one schedule: a `sync-own-12h` run is skipped if the last `sync-own-12h` run is still going. Runs from different schedules can run at the same time, e.g. a 12h run during a 2 year run. That's harmless for the data, since posts are upserted on `ig_media_id`, but they share Meta's rate limit. Own posts are the heavy run: 11 calls a page, the list plus one insights call per post. Collabs and partner views make about one call a minute.
 
 ## Meta rate limits
 
@@ -102,6 +104,16 @@ fly logs -a meta-alp | grep "meta usage"
 ```
 
 `fly logs` shows new lines only. Older ones are in the Fly dashboard → meta-alp → Logs.
+
+Business Discovery calls don't send this header, so Partner views runs show `–` for Meta usage on the logs page.
+
+That column isn't a warning of a rate limit: it stayed at 1% while Meta was refusing calls with error code 4, the app's limit. The worker also logs `X-App-Usage`, the header for that limit, when Meta sends it:
+
+```
+fly logs -a meta-alp | grep "app usage"
+```
+
+A rate limit (codes 4, 17, 80002) stops the run. It shows as failed on the logs page and in Temporal, and the next scheduled run covers the same data.
 
 ```
 {"<ig id>":[{"type":"instagram","call_count":4,"total_cputime":1,"total_time":2,"estimated_time_to_regain_access":0}]}

@@ -6,6 +6,8 @@
 #
 # Cron times are UTC and staggered so no two schedules start together.
 # Own posts on the hour, collabs 30 minutes later, partner views 15 after that.
+# The 2 year runs get a day each: they're most of our Meta calls, and together
+# they can hit the rate limit.
 set -eu
 
 ACCOUNT_ID=${ACCOUNT_ID:-3} # alppouch's accounts.id, not the IG user ID
@@ -43,12 +45,12 @@ schedule sync-own-1m  '0 9 1 * *'    false 730 # the 1st, 09:00
 schedule sync-collabs-12h '30 0,12 * * *' true 1
 schedule sync-collabs-1d  '30 6 * * *'    true 7
 schedule sync-collabs-1w  '30 3 * * 1'    true 30
-schedule sync-collabs-1m  '30 9 1 * *'    true 730
+schedule sync-collabs-1m  '30 9 2 * *'    true 730 # the 2nd, 09:30
 
 views_schedule sync-views-12h '45 0,12 * * *' 1
 views_schedule sync-views-1d  '45 6 * * *'    7
 views_schedule sync-views-1w  '45 3 * * 1'    30
-views_schedule sync-views-1m  '45 9 1 * *'    730
+views_schedule sync-views-1m  '45 9 3 * *'    730 # the 3rd, 09:45
 
 # 10:00 is a couple of hours after Meta's Pacific day ends
 temporal schedule delete --schedule-id daily-stats >/dev/null 2>&1 || true

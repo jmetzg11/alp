@@ -27,6 +27,11 @@ const (
 // connect again.
 var ErrInvalidToken = errors.New("meta: invalid access token")
 
+// ErrRateLimited means Meta is refusing calls for now (error code 4 for the
+// app, 17 for the user, 80002 for the Instagram account). Every call after it
+// would fail too.
+var ErrRateLimited = errors.New("meta: rate limited")
+
 type Client struct {
 	appID       string
 	appSecret   string
@@ -83,6 +88,10 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 	if h := resp.Header.Get("X-Business-Use-Case-Usage"); h != "" {
 		usagePct = logUsage(path, h)
 	}
+	// The app's own limit, the one behind error code 4
+	if h := resp.Header.Get("X-App-Usage"); h != "" {
+		slog.Info("app usage", "path", path, "usage", h)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
@@ -92,8 +101,11 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 			} `json:"error"`
 		}
 		json.NewDecoder(resp.Body).Decode(&e)
-		if e.Error.Code == 190 {
+		switch e.Error.Code {
+		case 190:
 			return usagePct, ErrInvalidToken
+		case 4, 17, 80002:
+			return usagePct, fmt.Errorf("%w: %s (code %d)", ErrRateLimited, e.Error.Message, e.Error.Code)
 		}
 		return usagePct, fmt.Errorf("meta: GET %s: %s: %s (code %d)", path, resp.Status, e.Error.Message, e.Error.Code)
 	}
