@@ -18,6 +18,8 @@ const TaskQueue = "igsync"
 
 const pause = time.Minute
 
+const rateLimitWait = time.Hour
+
 // Syncer's exported methods are the Temporal activities. The page fetches do
 // one page per call.
 type Syncer struct {
@@ -78,24 +80,28 @@ func (s *Syncer) RecordRun(ctx context.Context, run models.SyncRun) error {
 func withActivityOptions(ctx workflow.Context) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: time.Minute,
-		// If something keeps failing, give up: the next scheduled run covers
-		// the same data.
-		RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 5},
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 5},
 	})
 }
 
-// stopsRun is true for Meta errors every later call would hit too: the account
-// has to connect again, or we're rate limited. The run fails, so it shows on
-// the logs page, and the next scheduled run covers the same data.
-func stopsRun(err error) bool {
+// blocksEveryCall is true for Meta errors every later call would hit too: the
+// account has to connect again, or we're rate limited.
+func blocksEveryCall(err error) bool {
 	return errors.Is(err, meta.ErrInvalidToken) || errors.Is(err, meta.ErrRateLimited)
 }
 
-// nonRetryable tells Temporal not to retry errors a retry can't fix: the
-// account was deleted, or stopsRun. A rate limit outlasts Temporal's retries,
-// which are over in seconds.
-func nonRetryable(err error) error {
-	if errors.Is(err, models.ErrNoRecord) || stopsRun(err) {
+// activityError tells Temporal how to retry. A rate limit waits rateLimitWait
+// and tries the same page again: the attempts are per page, so a long run can
+// wait as often as it needs to. Errors a retry can't fix fail at once: the
+// account was deleted, or it has to connect again.
+func activityError(err error) error {
+	if errors.Is(err, meta.ErrRateLimited) {
+		return temporal.NewApplicationErrorWithOptions(err.Error(), "", temporal.ApplicationErrorOptions{
+			NextRetryDelay: rateLimitWait,
+			Cause:          err,
+		})
+	}
+	if errors.Is(err, models.ErrNoRecord) || errors.Is(err, meta.ErrInvalidToken) {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "", err)
 	}
 	return err

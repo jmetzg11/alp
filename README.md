@@ -113,7 +113,9 @@ That column isn't a warning of a rate limit: it stayed at 1% while Meta was refu
 fly logs -a meta-alp | grep "app usage"
 ```
 
-A rate limit (codes 4, 17, 80002) stops the run. It shows as failed on the logs page and in Temporal, and the next scheduled run covers the same data.
+The limit we hit is `total_time` in that header: the time Meta spends on our calls, not how many we make. Deep pages of a big partner's feed are the slow ones.
+
+A rate limit (codes 4, 17, 80002) makes the activity wait an hour and try the same page again, up to 5 attempts per page. The run carries on from where it was. It only fails, and shows as failed on the logs page and in Temporal, if one page runs out of attempts.
 
 ```
 {"<ig id>":[{"type":"instagram","call_count":4,"total_cputime":1,"total_time":2,"estimated_time_to_regain_access":0}]}

@@ -89,11 +89,11 @@ func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after st
 func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (PageResult, error) {
 	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
-		return PageResult{}, nonRetryable(err)
+		return PageResult{}, activityError(err)
 	}
 	page, err := list(a.IGUserID, a.AccessToken, after)
 	if err != nil {
-		return PageResult{}, nonRetryable(err)
+		return PageResult{}, activityError(err)
 	}
 	return s.savePage(ctx, a, page, since)
 }
@@ -116,7 +116,7 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 		if p.IGUserID == a.IGUserID {
 			err := s.addInsights(a, &p)
 			if err != nil {
-				return PageResult{}, nonRetryable(err)
+				return PageResult{}, activityError(err)
 			}
 		}
 		if p.Views == nil {
@@ -138,11 +138,11 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 
 // addInsights fills in the counts the media list left out of our own post.
 // total_views_count wins when it's there, since it counts every copy of a
-// collab. Only stopsRun errors end the sync: one post failing just stays blank
-// until the next run.
+// collab. Only blocksEveryCall errors stop the page: one post failing just stays
+// blank until the next run.
 func (s *Syncer) addInsights(a models.Account, p *models.IGPost) error {
 	views, saves, err := s.Meta.MediaInsights(p.IGMediaID, a.AccessToken)
-	if stopsRun(err) {
+	if blocksEveryCall(err) {
 		return err
 	}
 	if err != nil {

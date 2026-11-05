@@ -68,25 +68,25 @@ func (s *Syncer) FetchDay(ctx context.Context, accountID int64, date string, new
 
 	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
-		return stats, nonRetryable(err)
+		return stats, activityError(err)
 	}
 
 	stats.Views, stats.Interactions, err = s.Meta.DayTotals(a.IGUserID, a.AccessToken, day)
 	if err != nil {
-		return stats, nonRetryable(err)
+		return stats, activityError(err)
 	}
 
 	if day.After(time.Now().AddDate(0, 0, -followerDays)) {
 		stats.NewFollowers, err = s.Meta.NewFollowers(a.IGUserID, a.AccessToken, day)
 		if err != nil {
-			return stats, nonRetryable(err)
+			return stats, activityError(err)
 		}
 	}
 
 	if newest {
 		followers, err := s.Meta.FollowersCount(a.IGUserID, a.AccessToken)
 		if err != nil {
-			return stats, nonRetryable(err)
+			return stats, activityError(err)
 		}
 		stats.Followers = &followers
 	}

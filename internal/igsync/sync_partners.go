@@ -2,7 +2,9 @@ package igsync
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net"
 	"time"
 
 	"alp.jmetzg11/internal/models"
@@ -97,18 +99,23 @@ func (s *Syncer) ListPartners(ctx context.Context, since time.Time) ([]models.Pa
 }
 
 // FetchPartnerPage saves the views on one page of a partner's feed, stopping
-// past their oldest reel in the run. Next is empty when they're done. Only
-// stopsRun errors end the run: an account can be private, renamed or deleted,
-// and that shouldn't cost the other partners their update.
+// past their oldest reel in the run. Next is empty when they're done. If Meta
+// refuses a partner it's skipped: an account can be private, renamed or deleted,
+// and that shouldn't cost the other partners their update. Network errors and
+// timeouts say nothing about the partner, so those retry the page.
 func (s *Syncer) FetchPartnerPage(ctx context.Context, accountID int64, partner models.PartnerReels, after string) (PageResult, error) {
 	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
-		return PageResult{}, nonRetryable(err)
+		return PageResult{}, activityError(err)
 	}
 
 	page, err := s.Meta.DiscoveryMedia(a.IGUserID, partner.Username, a.AccessToken, after)
-	if stopsRun(err) {
-		return PageResult{}, nonRetryable(err)
+	if blocksEveryCall(err) {
+		return PageResult{}, activityError(err)
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return PageResult{}, err
 	}
 	if err != nil {
 		slog.Warn("partner views", "partner", partner.Username, "err", err)
