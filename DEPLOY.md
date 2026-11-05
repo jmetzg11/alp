@@ -71,7 +71,7 @@ fly ssh console -a alp-temporal -C "temporal operator namespace describe --names
 1. [x] `alp-temporal`, with 7 day retention. Open the UI (README), the `default` namespace should be there.
 2. [x] `make deploy`. Check `fly logs -a meta-alp` for the worker's "Started Worker" line.
 3. [x] Scale web and worker to one machine each.
-4. [ ] `make schedules`: the eight schedules, plus both 1 year runs now (README). Then check `ig_posts` in the db.
+4. [ ] `make schedules`: the twelve schedules, plus the 2 year runs now (README). Then check `ig_posts` in the db.
 
 ## Makefile
 

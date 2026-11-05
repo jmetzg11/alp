@@ -83,7 +83,7 @@ templ Analysis(start, end string, selected, partners []string, categories []mode
 			@grandTotals(models.Sum(sections[0].Posts))
 		}
 		for _, s := range sections {
-			<details class="section" open>
+			<details class="section">
 				<summary>{ s.Title }</summary>
 				<div class="results">
 					@postTable(s.Posts)

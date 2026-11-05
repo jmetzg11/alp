@@ -1,14 +1,15 @@
 package meta
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
 )
 
-// A Media is an Instagram post. Counts are nil when Meta leaves them out: the
-// owner hid them, the media type doesn't have them (views on photos), or
-// we're not allowed to see them (saves on someone else's post).
+// A Media is an Instagram post. Counts are nil when Meta leaves them out: views
+// never come on photos and carousels, and saves never come on our own posts.
+// MediaInsights has both for our own posts.
 type Media struct {
 	ID               string `json:"id"`
 	Username         string `json:"username"` // who posted it
@@ -29,6 +30,9 @@ type Media struct {
 	SavedCount         *int `json:"saved_count"`
 	SharesCount        *int `json:"shares_count"`
 	RepostsCount       *int `json:"reposts_count"`
+
+	// Only DiscoveryMedia has this, and only on reels
+	ViewCount *int `json:"view_count"`
 
 	Collaborators struct {
 		Data []Collaborator `json:"data"`
@@ -95,6 +99,43 @@ func (c *Client) Media(igUserID, token, after string) (MediaPage, error) {
 // account to collaborate on.
 func (c *Client) CollaborativeMedia(igUserID, token, after string) (MediaPage, error) {
 	return c.listMedia(igUserID+"/collaborative_media", mediaFields, token, after)
+}
+
+// DiscoveryMedia lists another account's posts through Business Discovery, the
+// only place view_count works. It has views on reels whose owner hid their
+// likes, which total_views_count doesn't. igUserID is our account.
+func (c *Client) DiscoveryMedia(igUserID, username, token, after string) (MediaPage, error) {
+	media := "media.limit(25)"
+	if after != "" {
+		media += ".after(" + after + ")"
+	}
+	params := url.Values{}
+	params.Set("fields", fmt.Sprintf("business_discovery.username(%s){%s{id,timestamp,view_count}}", username, media))
+
+	var data struct {
+		BusinessDiscovery struct {
+			Media struct {
+				Data   []Media `json:"data"`
+				Paging struct {
+					Cursors struct {
+						After string `json:"after"`
+					} `json:"cursors"`
+				} `json:"paging"`
+			} `json:"media"`
+		} `json:"business_discovery"`
+	}
+	usagePct, err := c.getUsage(igUserID, params, token, &data)
+	if err != nil {
+		return MediaPage{}, err
+	}
+
+	found := data.BusinessDiscovery.Media
+	page := MediaPage{Media: found.Data, UsagePct: usagePct}
+	// An empty page or a repeated cursor is the end of the feed
+	if len(found.Data) > 0 && found.Paging.Cursors.After != after {
+		page.Next = found.Paging.Cursors.After
+	}
+	return page, nil
 }
 
 // listMedia gets one page of 10 posts, starting after the given cursor (empty

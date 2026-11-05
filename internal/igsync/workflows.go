@@ -75,12 +75,7 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 			return err
 		}
 
-		in.Run.Pages++
-		in.Run.PostsSeen += page.Posts
-		in.Run.PostsNew += page.NewPosts
-		if page.UsagePct != nil && (in.Run.PeakUsagePct == nil || *page.UsagePct > *in.Run.PeakUsagePct) {
-			in.Run.PeakUsagePct = page.UsagePct
-		}
+		addPage(&in.Run, page)
 
 		if page.Next == "" {
 			return nil
@@ -96,6 +91,83 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 			return err
 		}
 	}
+}
+
+// addPage adds a fetched page to the run's totals.
+func addPage(run *models.SyncRun, page PageResult) {
+	run.Pages++
+	run.PostsSeen += page.Posts
+	run.PostsNew += page.NewPosts
+	if page.UsagePct != nil && (run.PeakUsagePct == nil || *page.UsagePct > *run.PeakUsagePct) {
+		run.PeakUsagePct = page.UsagePct
+	}
+}
+
+type PartnerViewsInput struct {
+	AccountID    int64
+	LookbackDays int // how far back to go, from when the run starts
+
+	// Set when the run continues as new, so it picks up where it left off
+	Partners []models.PartnerReels // still to do, starting with the current one
+	After    string
+	Run      models.SyncRun // the totals so far
+}
+
+// PartnerViews updates the views on partners' reels, then records the run. The
+// collab sync can't: Business Discovery works per account and only has views,
+// so it reads each partner's feed and keeps the posts we already have.
+func PartnerViews(ctx workflow.Context, in PartnerViewsInput) error {
+	ctx = withActivityOptions(ctx)
+
+	if in.Run.StartedAt.IsZero() {
+		now := workflow.Now(ctx)
+		in.Run = models.SyncRun{Kind: models.SyncRunViews, LookbackDays: in.LookbackDays, StartedAt: now}
+
+		var s *Syncer
+		since := now.AddDate(0, 0, -in.LookbackDays)
+		err := workflow.ExecuteActivity(ctx, s.ListPartners, since).Get(ctx, &in.Partners)
+		if err != nil {
+			return recordRun(ctx, in.Run, err)
+		}
+	}
+
+	err := fetchPartners(ctx, &in)
+	if workflow.IsContinueAsNewError(err) {
+		return err
+	}
+	return recordRun(ctx, in.Run, err)
+}
+
+func fetchPartners(ctx workflow.Context, in *PartnerViewsInput) error {
+	var s *Syncer
+
+	for len(in.Partners) > 0 {
+		var page PageResult
+		err := workflow.ExecuteActivity(ctx, s.FetchPartnerPage, in.AccountID, in.Partners[0], in.After).Get(ctx, &page)
+		if err != nil {
+			return err
+		}
+
+		addPage(&in.Run, page)
+
+		in.After = page.Next
+		if page.Next == "" {
+			in.Partners = in.Partners[1:]
+			if len(in.Partners) == 0 {
+				return nil
+			}
+		}
+
+		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
+			return workflow.NewContinueAsNewError(ctx, PartnerViews, *in)
+		}
+
+		err = workflow.Sleep(ctx, pause)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type DailyStatsInput struct {

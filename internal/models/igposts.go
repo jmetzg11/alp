@@ -58,7 +58,8 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 	}
 	defer tx.Rollback(ctx)
 
-	// xmax is 0 on a row that was just inserted, and set on one that was updated
+	// xmax is 0 on a row that was just inserted, and set on one that was updated.
+	// COALESCE keeps views and saves when a post's insights call fails.
 	postQuery := `
 		INSERT INTO ig_posts (ig_media_id, ig_user_id, username, caption, media_url, thumbnail_url,
 			permalink, posted_at, likes, comments, views, saves, shares, reposts)
@@ -72,8 +73,8 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 			permalink     = EXCLUDED.permalink,
 			likes         = EXCLUDED.likes,
 			comments      = EXCLUDED.comments,
-			views         = EXCLUDED.views,
-			saves         = EXCLUDED.saves,
+			views         = COALESCE(EXCLUDED.views, ig_posts.views),
+			saves         = COALESCE(EXCLUDED.saves, ig_posts.saves),
 			shares        = EXCLUDED.shares,
 			reposts       = EXCLUDED.reposts
 		RETURNING id, xmax = 0`
@@ -168,6 +169,42 @@ func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// PartnerReels is a partner whose reels we have, and the oldest one in a run's
+// lookback, which is how far back their feed has to be read.
+type PartnerReels struct {
+	Username string
+	Oldest   time.Time
+}
+
+// ReelPartners lists the partners with reels posted since. Photos and carousels
+// don't count: Meta has no views for them.
+func (m *IGPostModel) ReelPartners(ctx context.Context, since time.Time) ([]PartnerReels, error) {
+	rows, err := m.DB.Query(ctx, `
+		SELECT username, min(posted_at)
+		FROM ig_posts
+		WHERE ig_user_id IS NULL AND permalink LIKE '%/reel/%' AND posted_at >= $1
+		GROUP BY username
+		ORDER BY username`, since)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[PartnerReels])
+}
+
+// SaveViews updates partner posts we already have, and returns how many. It
+// never adds any: most of a partner's feed has nothing to do with us. mediaIDs
+// and views line up.
+func (m *IGPostModel) SaveViews(ctx context.Context, mediaIDs []string, views []int) (int, error) {
+	tag, err := m.DB.Exec(ctx, `
+		UPDATE ig_posts p SET views = v.views
+		FROM unnest($1::text[], $2::int[]) AS v(ig_media_id, views)
+		WHERE p.ig_media_id = v.ig_media_id AND p.ig_user_id IS NULL`, mediaIDs, views)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // list runs a posts query, newest first.

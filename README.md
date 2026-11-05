@@ -62,18 +62,18 @@ Start a run by hand (the backfill):
 temporal workflow start \
   --type Sync --task-queue igsync \
   --workflow-id backfill-own \
-  --input '{"AccountID":3,"Collabs":false,"LookbackDays":365}'
+  --input '{"AccountID":3,"Collabs":false,"LookbackDays":730}'
 ```
 
-- `LookbackDays`: how far back the run goes. The schedules use 1, 7, 30 and 365
+- `LookbackDays`: how far back the run goes. The schedules use 1, 7, 30 and 730
 - `AccountID` is `accounts.id` in our db, not the IG user ID. alppouch is 3. A wrong ID fails at once with `models: no matching record found`
 - `Collabs: true` syncs `/collaborative_media` instead of `/media`
 
 ## Schedules
 
-Eight in total: each interval twice, once for our own posts (`"Collabs": false`, `/media`) and once for collabs (`"Collabs": true`, `/collaborative_media`).
+Twelve in total: each interval three times, once for our own posts (`"Collabs": false`, `/media`), once for collabs (`"Collabs": true`, `/collaborative_media`), and once for partner views (the `PartnerViews` workflow, Business Discovery).
 
-All made by one command, which also starts both 1 year runs right away (the backfill):
+All made by one command, which also starts the 2 year runs right away (the backfill):
 
 ```
 make schedules                  # AccountID 3, alppouch
@@ -82,16 +82,16 @@ ACCOUNT_ID=4 make schedules     # another account
 
 The script is `deploy/temporal/schedules.sh`. It opens the `fly proxy` itself and needs the `temporal` CLI installed locally. It's safe to run again: each schedule is deleted and made fresh. Schedules live only in Temporal's SQLite file, so if the volume is lost, run it again.
 
-Times are UTC and staggered so no two start together. Collabs run 30 minutes after own:
+Times are UTC and staggered so no two start together. Collabs (`sync-collabs-*`) run 30 minutes after own, and partner views (`sync-views-*`) 45 minutes after:
 
 | Schedule | When (UTC) | `LookbackDays` |
 |---|---|---|
 | `sync-own-12h` | 00:00, 12:00 | 1 |
 | `sync-own-1d` | 06:00 | 7 |
 | `sync-own-1w` | Monday 03:00 | 30 |
-| `sync-own-1m` | the 1st, 09:00 | 365 |
+| `sync-own-1m` | the 1st, 09:00 | 730 |
 
-Temporal's overlap policy (Skip, the default) only works within one schedule: a `sync-own-12h` run is skipped if the last `sync-own-12h` run is still going. Runs from different schedules can run at the same time, e.g. a 12h run during a 1 year run. That's harmless: posts are upserted on `ig_media_id`, and each run makes about one Meta call a minute.
+Temporal's overlap policy (Skip, the default) only works within one schedule: a `sync-own-12h` run is skipped if the last `sync-own-12h` run is still going. Runs from different schedules can run at the same time, e.g. a 12h run during a 2 year run. That's harmless: posts are upserted on `ig_media_id`, and each run makes about one Meta call a minute.
 
 ## Meta rate limits
 

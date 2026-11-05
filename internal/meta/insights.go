@@ -108,3 +108,37 @@ func (c *Client) DayTotals(igUserID, token string, day time.Time) (views, intera
 	}
 	return views, interactions, nil
 }
+
+// MediaInsights is a post's lifetime views and saves, nil for any Meta doesn't
+// send. It only works on our own posts: anyone else's is a permission error.
+func (c *Client) MediaInsights(mediaID, token string) (views, saves *int, err error) {
+	params := url.Values{}
+	params.Set("metric", "views,saved")
+
+	var data struct {
+		Data []struct {
+			Name   string `json:"name"`
+			Values []struct {
+				Value int `json:"value"`
+			} `json:"values"`
+		} `json:"data"`
+	}
+	err = c.get(mediaID+"/insights", params, token, &data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, m := range data.Data {
+		if len(m.Values) == 0 {
+			continue
+		}
+		value := m.Values[0].Value
+		switch m.Name {
+		case "views":
+			views = &value
+		case "saved":
+			saves = &value
+		}
+	}
+	return views, saves, nil
+}

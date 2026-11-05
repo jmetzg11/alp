@@ -53,6 +53,7 @@ func main() {
 
 	w := worker.New(c, igsync.TaskQueue, worker.Options{})
 	w.RegisterWorkflow(igsync.Sync)
+	w.RegisterWorkflow(igsync.PartnerViews)
 	w.RegisterWorkflow(igsync.DailyStats)
 	w.RegisterActivity(syncer)
 

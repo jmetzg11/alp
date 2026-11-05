@@ -3,6 +3,7 @@ package igsync
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"alp.jmetzg11/internal/meta"
@@ -10,8 +11,8 @@ import (
 	"go.temporal.io/sdk/temporal"
 )
 
-// Syncer's FetchOwnPage, FetchCollabsPage, RecordRun and FetchDay are the
-// Temporal activities. The page fetches do one page per call.
+// Syncer's exported methods are the Temporal activities. The page fetches do
+// one page per call.
 type Syncer struct {
 	Meta     *meta.Client
 	Posts    *models.IGPostModel
@@ -37,6 +38,56 @@ func (s *Syncer) FetchOwnPage(ctx context.Context, accountID int64, after string
 
 func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
 	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMedia)
+}
+
+// ListPartners is who a PartnerViews run has to check.
+func (s *Syncer) ListPartners(ctx context.Context, since time.Time) ([]models.PartnerReels, error) {
+	return s.Posts.ReelPartners(ctx, since)
+}
+
+// FetchPartnerPage saves the views on one page of a partner's feed, stopping
+// past their oldest reel in the run. Next is empty when they're done. Only a bad
+// token stops the run: an account can be private, renamed or deleted, and that
+// shouldn't cost the other partners their update.
+func (s *Syncer) FetchPartnerPage(ctx context.Context, accountID int64, partner models.PartnerReels, after string) (PageResult, error) {
+	a, err := s.Accounts.Get(ctx, accountID)
+	if err != nil {
+		return PageResult{}, nonRetryable(err)
+	}
+
+	page, err := s.Meta.DiscoveryMedia(a.IGUserID, partner.Username, a.AccessToken, after)
+	if errors.Is(err, meta.ErrInvalidToken) {
+		return PageResult{}, nonRetryable(err)
+	}
+	if err != nil {
+		slog.Warn("partner views", "partner", partner.Username, "err", err)
+		return PageResult{}, nil
+	}
+
+	done := page.Next == ""
+
+	var mediaIDs []string
+	var views []int
+	for _, m := range page.Media {
+		if m.Timestamp.Before(partner.Oldest) {
+			done = true
+			break
+		}
+		if m.ViewCount != nil {
+			mediaIDs = append(mediaIDs, m.ID)
+			views = append(views, *m.ViewCount)
+		}
+	}
+	saved, err := s.Posts.SaveViews(ctx, mediaIDs, views)
+	if err != nil {
+		return PageResult{}, err
+	}
+
+	result := PageResult{Posts: saved, UsagePct: page.UsagePct}
+	if !done {
+		result.Next = page.Next
+	}
+	return result, nil
 }
 
 // RecordRun saves the run for the logs page.
@@ -118,7 +169,14 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 			done = true
 			break
 		}
-		posts = append(posts, toPost(a, m))
+		p := toPost(a, m)
+		if p.IGUserID == a.IGUserID {
+			err := s.addInsights(a, &p)
+			if err != nil {
+				return PageResult{}, nonRetryable(err)
+			}
+		}
+		posts = append(posts, p)
 	}
 	newPosts, err := s.Posts.Save(ctx, posts)
 	if err != nil {
@@ -130,6 +188,29 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 		result.Next = page.Next
 	}
 	return result, nil
+}
+
+// addInsights fills in the counts the media list left out of our own post.
+// total_views_count wins when it's there, since it counts every copy of a
+// collab. Only a bad token stops the sync: one post failing just stays blank
+// until the next run.
+func (s *Syncer) addInsights(a models.Account, p *models.IGPost) error {
+	views, saves, err := s.Meta.MediaInsights(p.IGMediaID, a.AccessToken)
+	if errors.Is(err, meta.ErrInvalidToken) {
+		return err
+	}
+	if err != nil {
+		slog.Warn("media insights", "post", p.IGMediaID, "err", err)
+		return nil
+	}
+
+	if p.Views == nil {
+		p.Views = views
+	}
+	if p.Saves == nil {
+		p.Saves = saves
+	}
+	return nil
 }
 
 func toPost(a models.Account, m meta.Media) models.IGPost {

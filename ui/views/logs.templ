@@ -62,6 +62,8 @@ func syncName(r models.SyncRun) string {
 	name := "Own"
 	if r.Kind == models.SyncRunStats {
 		name = "Daily stats"
+	} else if r.Kind == models.SyncRunViews {
+		name = "Partner views"
 	} else if r.Collabs {
 		name = "Collabs"
 	}
