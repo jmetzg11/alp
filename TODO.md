@@ -4,5 +4,6 @@ need alerts. when there are issues send me an email
 
 make tests and can't 'make deploy' unless they pass 
 
+logs are super lame 
 
 

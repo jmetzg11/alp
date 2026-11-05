@@ -130,9 +130,17 @@ func (app *application) logs(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Logs(lastSuccess, runs))
 }
 
-// docs explains how the data gets updated.
+// docs is the home of the docs, with a card per page.
 func (app *application) docs(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Docs())
+}
+
+func (app *application) docsSync(w http.ResponseWriter, r *http.Request) {
+	app.render(w, r, http.StatusOK, views.DocsSync())
+}
+
+func (app *application) docsViews(w http.ResponseWriter, r *http.Request) {
+	app.render(w, r, http.StatusOK, views.DocsViews())
 }
 
 // settings shows the company's connected accounts and the Connect link.

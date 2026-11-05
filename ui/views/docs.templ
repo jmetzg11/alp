@@ -1,16 +1,34 @@
 package views
 
-// Docs explains how the data gets updated, for people who don't read the code.
-// The schedules here come from deploy/temporal/schedules.sh, so change both.
+// Docs is the home of the docs: one card per page.
 templ Docs() {
 	@Layout("Docs", "docs.css") {
 		@Nav("docs")
+		<div class="docs-cards">
+			<a class="docs-card" href="/docs/sync">
+				<h2>IG Sync</h2>
+				<p>When your data updates.</p>
+			</a>
+			<a class="docs-card" href="/docs/views">
+				<h2>IG View Count</h2>
+				<p>Where view counts come from.</p>
+			</a>
+		</div>
+	}
+}
+
+// DocsSync explains how the data gets updated, for people who don't read the
+// code. The schedules here come from deploy/temporal/schedules.sh, so change
+// both.
+templ DocsSync() {
+	@Layout("IG Sync", "docs.css") {
+		@Nav("docs")
 		<article class="docs">
-			<h1>How your data is updated</h1>
+			<a href="/docs">Docs</a>
+			<h1>IG Sync</h1>
 			<p>
 				This site doesn't update live. It collects your data from Instagram
-				automatically throughout the day, so the numbers here can be a little
-				behind what you see in the Instagram app.
+				throughout the day, so numbers can be a little behind the Instagram app.
 			</p>
 			<h2>Home page</h2>
 			<p>
@@ -19,23 +37,20 @@ templ Docs() {
 			<ul>
 				<li>
 					<strong>The newest day is yesterday.</strong> Today's numbers aren't
-					final yet, so they show up tomorrow.
+					final yet.
 				</li>
 				<li>
-					<strong>The last few days can change.</strong> Instagram sometimes
-					finishes counting late, so we check the last three days again every day.
+					<strong>The last three days can change.</strong> Instagram sometimes
+					finishes counting late, so we check them again every day.
 				</li>
 				<li>
 					<strong>Older follower counts are estimates.</strong> Instagram only
-					tells us today's total, so we work out past days from how many
-					followers you gained or lost each day.
+					gives us today's total, so we work back from each day's change.
 				</li>
 			</ul>
 			<h2>Analysis page</h2>
 			<p>
-				Your posts and collabs are updated on a schedule. New posts show up
-				within about 12 hours. Older posts are updated less often, because their
-				numbers don't change as much:
+				New posts show up within about 12 hours. Older posts update less often:
 			</p>
 			<div class="schedule">
 				<table>
@@ -69,27 +84,85 @@ templ Docs() {
 					</tbody>
 				</table>
 			</div>
-			<h2>Why some posts have no views</h2>
+		</article>
+	}
+}
+
+// DocsViews explains the three places view counts come from. The counts in the
+// table are typed in by hand, so change the date next to the title with them.
+templ DocsViews() {
+	@Layout("IG View Count", "docs.css") {
+		@Nav("docs")
+		<article class="docs">
+			<a href="/docs">Docs</a>
+			<h1>IG View Count <small>Updated Nov 5, 2026</small></h1>
 			<p>
 				A dash means Instagram didn't give us that number, not that it's zero.
-				Instagram shares post numbers in two places: the basic post details,
-				which we can get for partners' posts too, and Insights, which only a
-				post's owner can see.
+				No single place has views for every post, so we use three.
 			</p>
-			<ul>
-				<li>
-					<strong>Your posts:</strong> we have views for reels, photos and
-					carousels.
-				</li>
-				<li>
-					<strong>Partners' reels:</strong> most have views, because reels
-					include them in the basic post details.
-				</li>
-				<li>
-					<strong>Partners' photos and carousels:</strong> no views, because
-					those are only in Insights. Their engagement shows a dash too.
-				</li>
-			</ul>
+			<h2>total_views_count</h2>
+			<p>
+				Comes with each post in the post lists. Reels only, and not every
+				partner reel.
+			</p>
+			<pre><code>{ "GET https://graph.facebook.com/v26.0/{ig-user-id}/media?fields=total_views_count" }</code></pre>
+			<pre><code>{ "GET https://graph.facebook.com/v26.0/{ig-user-id}/collaborative_media?fields=total_views_count" }</code></pre>
+			<h2>Insights</h2>
+			<p>
+				For your own posts, and the only source for your photos and carousels.
+				Only a post's owner can see it.
+			</p>
+			<pre><code>{ "GET https://graph.facebook.com/v26.0/{ig-media-id}/insights?metric=views" }</code></pre>
+			<h2>Business Discovery</h2>
+			<p>
+				For partners' reels that total_views_count missed. It can't look up one
+				post, so we go through each partner's feed, which is slow and runs into
+				Instagram's rate limit.
+			</p>
+			<pre><code>{ "GET https://graph.facebook.com/v26.0/{ig-user-id}?fields=business_discovery.username({partner}){media{view_count}}" }</code></pre>
+			<h2>What we have</h2>
+			<div class="schedule">
+				<table>
+					<thead>
+						<tr>
+							<th>Posts</th>
+							<th>Total</th>
+							<th>Have views</th>
+							<th>Source</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Your reels</td>
+							<td>220</td>
+							<td>220</td>
+							<td>total_views_count, then Insights</td>
+						</tr>
+						<tr>
+							<td>Your photos and carousels</td>
+							<td>168</td>
+							<td>168</td>
+							<td>Insights</td>
+						</tr>
+						<tr>
+							<td>Partners' reels</td>
+							<td>162</td>
+							<td>162</td>
+							<td>total_views_count, then Business Discovery</td>
+						</tr>
+						<tr>
+							<td>Partners' photos and carousels</td>
+							<td>50</td>
+							<td>0</td>
+							<td>None available</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+			<p>
+				Partners' photos and carousels stay blank unless the partner connects
+				their account to this site.
+			</p>
 		</article>
 	}
 }

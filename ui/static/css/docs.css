@@ -1,10 +1,42 @@
+.docs-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: var(--space);
+}
+.docs-card {
+	padding: var(--space);
+	color: inherit;
+	text-decoration: none;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.docs-card:hover {
+	border-color: var(--accent);
+}
+.docs-card h2 {
+	margin: 0 0 0.25rem;
+	font-size: 1.1rem;
+}
+.docs-card p {
+	margin: 0;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+
 .docs {
 	max-width: 720px;
 	line-height: 1.55;
 }
 .docs h1 {
-	margin: 0 0 var(--space);
+	margin: 0.5rem 0 var(--space);
 	font-size: 1.5rem;
+}
+.docs h1 small {
+	margin-left: 0.25rem;
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 400;
 }
 .docs h2 {
 	margin: calc(var(--space) * 1.75) 0 0.5rem;
@@ -19,6 +51,16 @@
 }
 .docs li {
 	margin-bottom: 0.4rem;
+}
+
+.docs pre {
+	margin: 0 0 var(--space);
+	padding: 0.5rem 0.75rem;
+	overflow-x: auto;
+	font-size: 0.8rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
 }
 
 /* The table scrolls sideways on narrow screens */

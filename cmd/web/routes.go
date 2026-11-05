@@ -13,6 +13,8 @@ func (app *application) routes() http.Handler {
 	protected.HandleFunc("GET /analysis", app.analysis)
 	protected.HandleFunc("GET /logs", app.logs)
 	protected.HandleFunc("GET /docs", app.docs)
+	protected.HandleFunc("GET /docs/sync", app.docsSync)
+	protected.HandleFunc("GET /docs/views", app.docsViews)
 	protected.HandleFunc("GET /settings", app.settings)
 	protected.HandleFunc("POST /categories", app.categoryCreatePost)
 	protected.HandleFunc("POST /categories/{id}/rename", app.categoryRenamePost)
