@@ -50,9 +50,8 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	}
 
 	period := models.Summarize(days, start, end)
-	points := models.FollowerPoints(days, start, end)
 
-	app.render(w, r, http.StatusOK, views.Home(account.Username, period, points))
+	app.render(w, r, http.StatusOK, views.Home(account.Username, period))
 }
 
 // analysis shows every post in a date range (last 30 days by default) in

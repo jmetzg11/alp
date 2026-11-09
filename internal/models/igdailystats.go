@@ -54,7 +54,14 @@ func (m *IGDailyStatsModel) All(ctx context.Context) ([]IGDailyStats, error) {
 // DayTotals adds up a stretch of days. Counts Meta didn't have add nothing.
 type DayTotals struct {
 	Days                              int // days we have views for
+	FollowerDays                      int // days we have NewFollowers for
 	NewFollowers, Views, Interactions int
+}
+
+// NetFollowers is the change in followers over the days that have one. Follower
+// history is shorter than the rest, so it can cover only part of the period.
+func (t DayTotals) NetFollowers() (n int, ok bool) {
+	return t.NewFollowers, t.FollowerDays > 0
 }
 
 // EngagementRate is interactions / views, the account-wide version of
@@ -69,6 +76,9 @@ func (t DayTotals) EngagementRate() (rate float64, ok bool) {
 func (t *DayTotals) add(d IGDailyStats) {
 	if d.Views != nil {
 		t.Days++
+	}
+	if d.NewFollowers != nil {
+		t.FollowerDays++
 	}
 	t.NewFollowers += orZero(d.NewFollowers)
 	t.Views += orZero(d.Views)
@@ -89,6 +99,9 @@ type Period struct {
 	Followers  *int // at the end of the period
 	This       DayTotals
 	Previous   DayTotals
+
+	// FollowersSince is the first day with a follower change, zero if none
+	FollowersSince time.Time
 }
 
 // Length is how many days the period covers.
@@ -108,6 +121,9 @@ func Summarize(days []IGDailyStats, start, end time.Time) Period {
 	previousStart := start.AddDate(0, 0, -p.Length())
 
 	for _, d := range days {
+		if d.NewFollowers != nil && p.FollowersSince.IsZero() {
+			p.FollowersSince = d.Date
+		}
 		switch {
 		case between(d.Date, start, end):
 			p.This.add(d)
@@ -128,21 +144,10 @@ func between(date, start, end time.Time) bool {
 	return !date.Before(start) && !date.After(end)
 }
 
-// A FollowerPoint is one day on the followers graph.
+// A FollowerPoint is the follower count at the end of a day.
 type FollowerPoint struct {
 	Date      time.Time
 	Followers int
-}
-
-// FollowerPoints is the graph's points for the dates, oldest first.
-func FollowerPoints(days []IGDailyStats, start, end time.Time) []FollowerPoint {
-	var points []FollowerPoint
-	for _, p := range followerPoints(days) {
-		if between(p.Date, start, end) {
-			points = append(points, p)
-		}
-	}
-	return points
 }
 
 // followerPoints is a point for every day we can work out. Meta only gives

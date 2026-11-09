@@ -2,206 +2,141 @@ package views
 
 import (
 	"fmt"
-	"strconv"
-	"strings"
+	"math"
 	"time"
 
 	"alp.jmetzg11/internal/models"
 )
 
 // Home is the Instagram overview. X and YouTube will get their own later.
-templ Home(username string, p models.Period, points []models.FollowerPoint) {
+templ Home(username string, p models.Period) {
 	@Layout("Instagram", "home.css") {
 		@Nav("home")
 		<h1>Instagram</h1>
-		<p class="subtitle">{ "@" + username }</p>
+		<p class="subtitle">
+			{ "@" + username }
+			if p.Followers != nil {
+				{ " · " + commas(*p.Followers) + " followers" }
+			}
+		</p>
 		<form class="filters" method="get" action="/">
 			<label>Start <input type="date" name="start" value={ p.Start.Format(time.DateOnly) }/></label>
 			<label>End <input type="date" name="end" value={ p.End.Format(time.DateOnly) }/></label>
 			<button type="submit">Apply</button>
-			<p class="data-start">Data goes back to Aug 10, 2026.</p>
-		</form>
-		<dl class="tiles">
-			@tile("Followers", count(p.Followers), followerChange(points))
-			@tile("Views", dayTotal(p.This, p.This.Views), change(p, p.This.Views, p.Previous.Views))
-			@tile("Engagement", dayTotal(p.This, p.This.Interactions), change(p, p.This.Interactions, p.Previous.Interactions))
-			@tile("Engagement rate", percent(p.This.EngagementRate()), engagementChange(p))
-		</dl>
-		<section class="chart">
-			<h2>Followers</h2>
-			if len(points) == 0 {
-				<p class="empty">No follower counts for these dates.</p>
-			} else {
-				@followersChart(points)
-			}
-		</section>
-	}
-}
-
-// detail is left out when there's nothing to say.
-templ tile(name, value, detail string) {
-	<div>
-		<dt>{ name }</dt>
-		<dd>{ value }</dd>
-		if detail != "" {
-			<dd class="detail">{ detail }</dd>
-		}
-	</div>
-}
-
-// The role and label stand in for the chart for screen readers. Each day's
-// title is the browser's tooltip.
-templ followersChart(points []models.FollowerPoint) {
-	{{ c := newChart(points) }}
-	<svg viewBox={ "0 0 " + num(chartWidth) + " " + num(chartHeight) } role="img" aria-label={ c.Label }>
-		for _, t := range c.Ticks {
-			<line class="grid" x1={ num(chartLeft) } x2={ num(chartWidth - chartRight) } y1={ num(t.Y) } y2={ num(t.Y) }></line>
-			<text class="axis" x={ num(chartLeft - 8) } y={ num(t.Y + 4) } text-anchor="end">{ t.Label }</text>
-		}
-		<text class="axis" x={ num(chartLeft) } y={ num(chartHeight - 6) }>{ c.Start }</text>
-		<text class="axis" x={ num(chartWidth - chartRight) } y={ num(chartHeight - 6) } text-anchor="end">{ c.End }</text>
-		<polyline class="line" points={ c.Line }></polyline>
-		for _, p := range c.Points {
-			<g class="point">
-				<rect class="hit" x={ num(p.X - c.Step/2) } y="0" width={ num(c.Step) } height={ num(chartHeight) }></rect>
-				// One day has no line to draw, so it gets a dot
-				if len(c.Points) == 1 {
-					<circle cx={ num(p.X) } cy={ num(p.Y) } r="4"></circle>
+			<p class="data-start">
+				Data goes back to Aug 10, 2026.
+				if !p.FollowersSince.IsZero() {
+					{ " Followers go back to " + p.FollowersSince.Format("Jan 2, 2006") + "." }
 				}
-				<title>{ p.Title }</title>
-			</g>
-		}
-	</svg>
+			</p>
+		</form>
+		<div class="charts">
+			for _, c := range homeCharts(p) {
+				<section class="card">
+					<h2>{ c.Title }</h2>
+					<p class="detail">{ c.Detail }</p>
+					<div class="bars">
+						<canvas data-chart={ templ.JSONString(c) } role="img" aria-label={ c.Title }></canvas>
+					</div>
+				</section>
+			}
+		</div>
+		<script src="/static/js/chart.umd.min.js" defer></script>
+		<script src="/static/js/home.js" defer></script>
+	}
 }
 
-// The chart is drawn in these units and scaled to fit by the viewBox.
-const (
-	chartWidth  = 800.0
-	chartHeight = 280.0
-	chartLeft   = 72.0 // room for the follower counts
-	chartRight  = 16.0
-	chartTop    = 16.0
-	chartBottom = 28.0 // room for the dates
-)
-
-type chart struct {
-	Label      string
-	Start, End string
-	Step       float64 // the width of one day
-	Line       string  // the polyline's points
-	Ticks      []chartTick
-	Points     []chartPoint
+// A barChart is the previous period next to this one. home.js draws it from
+// the JSON. A nil value is drawn as a dash, so missing data isn't mistaken for
+// zero.
+type barChart struct {
+	Title   string      `json:"-"`
+	Detail  string      `json:"-"`
+	Labels  [2]string   `json:"labels"`
+	Values  [2]*float64 `json:"values"`
+	Percent bool        `json:"percent"`
 }
 
-type chartTick struct {
-	Y     float64
-	Label string
+func homeCharts(p models.Period) []barChart {
+	labels := [2]string{previousLabel(p), periodLabel(p.Start, p.End)}
+	// The previous bar only shows once it's a full period
+	previous := func(n float64, ok bool) *float64 {
+		return value(n, ok && p.Comparable())
+	}
+
+	thisRate, thisOK := p.This.EngagementRate()
+	previousRate, previousOK := p.Previous.EngagementRate()
+	thisNet, thisNetOK := p.This.NetFollowers()
+	previousNet, previousNetOK := p.Previous.NetFollowers()
+
+	charts := []barChart{
+		{
+			Title:  "Net followers",
+			Labels: labels,
+			// Only next to a previous period with the same number of days
+			Values: [2]*float64{
+				value(float64(previousNet), previousNetOK && p.Previous.FollowerDays == p.This.FollowerDays),
+				value(float64(thisNet), thisNetOK),
+			},
+		},
+		{
+			Title:  "Views",
+			Labels: labels,
+			Values: [2]*float64{previous(float64(p.Previous.Views), true), value(float64(p.This.Views), p.This.Days > 0)},
+		},
+		{
+			Title:  "Engagement",
+			Labels: labels,
+			Values: [2]*float64{previous(float64(p.Previous.Interactions), true), value(float64(p.This.Interactions), p.This.Days > 0)},
+		},
+		{
+			Title:   "Engagement rate",
+			Labels:  labels,
+			Values:  [2]*float64{previous(previousRate*100, previousOK), value(thisRate*100, thisOK)},
+			Percent: true,
+		},
+	}
+	for i := range charts {
+		charts[i].Detail = difference(charts[i])
+	}
+	return charts
 }
 
-type chartPoint struct {
-	X, Y  float64
-	Title string
-}
-
-func newChart(points []models.FollowerPoint) chart {
-	low, high := points[0].Followers, points[0].Followers
-	for _, p := range points {
-		low = min(low, p.Followers)
-		high = max(high, p.Followers)
+// difference is this bar minus the previous one, like +1,234 or -1.5%, or ""
+// when either bar is missing.
+func difference(c barChart) string {
+	previous, this := c.Values[0], c.Values[1]
+	if previous == nil || this == nil {
+		return ""
 	}
-	// A flat line still needs a range to sit in
-	if low == high {
-		low--
-		high++
+	d := *this - *previous
+	if c.Percent {
+		return fmt.Sprintf("%+.1f%%", d)
 	}
-
-	first, last := points[0].Date, points[len(points)-1].Date
-	plotWidth := chartWidth - chartLeft - chartRight
-	plotHeight := chartHeight - chartTop - chartBottom
-	totalDays := last.Sub(first).Hours() / 24
-
-	y := func(followers float64) float64 {
-		return chartTop + plotHeight*(1-(followers-float64(low))/float64(high-low))
-	}
-
-	c := chart{
-		Label: fmt.Sprintf("Followers from %s to %s: %s to %s.", first.Format("Jan 2"), last.Format("Jan 2"),
-			commas(points[0].Followers), commas(points[len(points)-1].Followers)),
-		Start: first.Format("Jan 2"),
-		End:   last.Format("Jan 2"),
-		Step:  plotWidth,
-	}
-	if totalDays > 0 {
-		c.Step = plotWidth / totalDays
-	}
-
-	for _, followers := range []int{low, (low + high) / 2, high} {
-		c.Ticks = append(c.Ticks, chartTick{Y: y(float64(followers)), Label: commas(followers)})
-	}
-
-	var line []string
-	for _, p := range points {
-		x := chartLeft
-		if totalDays > 0 {
-			x += plotWidth * p.Date.Sub(first).Hours() / 24 / totalDays
-		}
-		cp := chartPoint{X: x, Y: y(float64(p.Followers)), Title: p.Date.Format("Jan 2") + ": " + commas(p.Followers)}
-		c.Points = append(c.Points, cp)
-		line = append(line, num(cp.X)+","+num(cp.Y))
-	}
-	c.Line = strings.Join(line, " ")
-	return c
-}
-
-func num(n float64) string {
-	return strconv.FormatFloat(n, 'f', 1, 64)
-}
-
-// dayTotal is a tile's number, or a dash with no days to add up, so missing
-// data isn't mistaken for zero.
-func dayTotal(t models.DayTotals, n int) string {
-	if t.Days == 0 {
-		return "—"
+	n := int(math.Round(d))
+	if n > 0 {
+		return "+" + commas(n)
 	}
 	return commas(n)
 }
 
-// followerChange is how much the count moved across the graph.
-func followerChange(points []models.FollowerPoint) string {
-	if len(points) < 2 {
-		return ""
+func value(n float64, ok bool) *float64 {
+	if !ok {
+		return nil
 	}
-	moved := points[len(points)-1].Followers - points[0].Followers
-	text := commas(moved)
-	if moved > 0 {
-		text = "+" + text
-	}
-	return text + " since " + points[0].Date.Format("Jan 2")
+	return &n
 }
 
-// change is how far this period is from the one before it.
-func change(p models.Period, this, previous int) string {
-	if !p.Comparable() || previous == 0 {
-		return ""
+// periodLabel is a date range like Oct 9 – Nov 7, or one date for one day.
+func periodLabel(start, end time.Time) string {
+	if start.Equal(end) {
+		return end.Format("Jan 2")
 	}
-	return fmt.Sprintf("%+.1f%% vs %s", float64(this-previous)/float64(previous)*100, previousLabel(p))
-}
-
-// engagementChange is in percentage points: 2.1% to 2.3% is +0.2 pts.
-func engagementChange(p models.Period) string {
-	this, ok := p.This.EngagementRate()
-	previous, previousOK := p.Previous.EngagementRate()
-	if !p.Comparable() || !ok || !previousOK {
-		return ""
-	}
-	return fmt.Sprintf("%+.1f pts vs %s", (this-previous)*100, previousLabel(p))
+	return start.Format("Jan 2") + " – " + end.Format("Jan 2")
 }
 
 // previousLabel is the dates of the matching period right before this one.
 func previousLabel(p models.Period) string {
-	end := p.Start.AddDate(0, 0, -1).Format("Jan 2")
-	if p.Length() == 1 {
-		return end
-	}
-	return p.Start.AddDate(0, 0, -p.Length()).Format("Jan 2") + " – " + end
+	end := p.Start.AddDate(0, 0, -1)
+	return periodLabel(p.Start.AddDate(0, 0, -p.Length()), end)
 }
