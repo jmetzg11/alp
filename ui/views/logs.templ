@@ -31,6 +31,8 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 							<th>Finished (UTC)</th>
 							<th>Sync</th>
 							<th>Result</th>
+							<th class="number">Run time</th>
+							<th class="number">Pages</th>
 							<th class="number">Posts</th>
 							<th class="number">New</th>
 							<th class="number">Meta usage</th>
@@ -46,6 +48,8 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 								} else {
 									<td class="failed">{ "failed: " + r.Error }</td>
 								}
+								<td class="number">{ runTime(r.FinishedAt.Sub(r.StartedAt)) }</td>
+								<td class="number">{ strconv.Itoa(r.Pages) }</td>
 								<td class="number">{ postCount(r, r.PostsSeen) }</td>
 								<td class="number">{ postCount(r, r.PostsNew) }</td>
 								<td class="number">{ usage(r.PeakUsagePct) }</td>
@@ -99,5 +103,18 @@ func ago(t time.Time) string {
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
 	default:
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
+
+// runTime is how long a run took, like 45s, 12m or 3h 5m. Long runs are
+// usually the rate limit pauses.
+func runTime(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
 	}
 }

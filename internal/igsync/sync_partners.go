@@ -143,7 +143,7 @@ func (s *Syncer) FetchPartnerPage(ctx context.Context, accountID int64, partner 
 		return PageResult{}, err
 	}
 
-	result := PageResult{Partner: partner.Username, Posts: saved, Oldest: oldest}
+	result := PageResult{Partner: partner.Username, Posts: saved, Oldest: oldest, UsagePct: page.UsagePct}
 	if !done {
 		result.Next = page.Next
 	}

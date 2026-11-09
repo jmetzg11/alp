@@ -41,9 +41,7 @@ type PageResult struct {
 	NewPosts int    // of those, how many weren't in the table yet
 	Oldest   string `json:",omitempty"` // date of the oldest post reached on this page
 	NoViews  int    `json:",omitempty"` // posts saved without views, on post pages
-
-	// Left out on partner pages: Meta sends no usage header for Business Discovery
-	UsagePct *int `json:",omitempty"`
+	UsagePct *int   `json:",omitempty"` // highest rate limit percent
 }
 
 // addPage adds a fetched page to the run's totals.

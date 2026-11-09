@@ -65,7 +65,8 @@ func (c *Client) get(path string, params url.Values, token string, dst any) erro
 	return err
 }
 
-// getUsage is get that also returns the rate limit percent from logUsage.
+// getUsage is get that also returns the highest rate limit percent from
+// either of Meta's usage headers.
 func (c *Client) getUsage(path string, params url.Values, token string, dst any) (*int, error) {
 	if params == nil {
 		params = url.Values{}
@@ -88,9 +89,10 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 	if h := resp.Header.Get("X-Business-Use-Case-Usage"); h != "" {
 		usagePct = logUsage(path, h)
 	}
-	// The app's own limit, the one behind error code 4
+	// The app's own limit, the one behind error code 4. Business Discovery
+	// counts against this one, and it's the one that moves.
 	if h := resp.Header.Get("X-App-Usage"); h != "" {
-		slog.Info("app usage", "path", path, "usage", h)
+		usagePct = higher(usagePct, appUsage(path, h))
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -136,10 +138,36 @@ func logUsage(path, header string) *int {
 				"time_pct", l.TotalTime, "regain_mins", l.RegainMins)
 
 			pct := max(l.CallCount, l.CPUTime, l.TotalTime)
-			if peak == nil || pct > *peak {
-				peak = &pct
-			}
+			peak = higher(peak, &pct)
 		}
 	}
 	return peak
+}
+
+// appUsage reads Meta's X-App-Usage header: the percent of the app's hourly
+// limit used so far. Meta throttles at 100 with error code 4. It returns the
+// highest percent, or nil if the header can't be read.
+func appUsage(path, header string) *int {
+	var u struct {
+		CallCount int `json:"call_count"`
+		CPUTime   int `json:"total_cputime"`
+		TotalTime int `json:"total_time"`
+	}
+	if err := json.Unmarshal([]byte(header), &u); err != nil {
+		slog.Warn("app usage", "path", path, "header", header)
+		return nil
+	}
+	slog.Info("app usage", "path", path,
+		"calls_pct", u.CallCount, "cpu_pct", u.CPUTime, "time_pct", u.TotalTime)
+
+	pct := max(u.CallCount, u.CPUTime, u.TotalTime)
+	return &pct
+}
+
+// higher is the bigger of two percents, either of which can be nil.
+func higher(a, b *int) *int {
+	if a == nil || (b != nil && *b > *a) {
+		return b
+	}
+	return a
 }
