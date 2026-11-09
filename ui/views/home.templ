@@ -24,8 +24,8 @@ templ Home(username string, p models.Period, points []models.FollowerPoint) {
 		<dl class="tiles">
 			@tile("Followers", count(p.Followers), followerChange(points))
 			@tile("Views", dayTotal(p.This, p.This.Views), change(p, p.This.Views, p.Previous.Views))
-			@tile("Interactions", dayTotal(p.This, p.This.Interactions), change(p, p.This.Interactions, p.Previous.Interactions))
-			@tile("Engagement", percent(p.This.Engagement()), engagementChange(p))
+			@tile("Engagement", dayTotal(p.This, p.This.Interactions), change(p, p.This.Interactions, p.Previous.Interactions))
+			@tile("Engagement rate", percent(p.This.EngagementRate()), engagementChange(p))
 		</dl>
 		<section class="chart">
 			<h2>Followers</h2>
@@ -189,8 +189,8 @@ func change(p models.Period, this, previous int) string {
 
 // engagementChange is in percentage points: 2.1% to 2.3% is +0.2 pts.
 func engagementChange(p models.Period) string {
-	this, ok := p.This.Engagement()
-	previous, previousOK := p.Previous.Engagement()
+	this, ok := p.This.EngagementRate()
+	previous, previousOK := p.Previous.EngagementRate()
 	if !p.Comparable() || !ok || !previousOK {
 		return ""
 	}

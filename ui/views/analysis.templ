@@ -102,7 +102,8 @@ templ grandTotals(t models.Totals) {
 		@total("Saves", commas(t.Saves))
 		@total("Shares", commas(t.Shares))
 		@total("Reposts", commas(t.Reposts))
-		@total("Engagement", percent(t.Engagement()))
+		@total("Engagement", commas(t.Engagement))
+		@total("Engagement rate", percent(t.EngagementRate()))
 	</dl>
 }
 
@@ -130,6 +131,7 @@ templ postTable(posts []models.IGPost) {
 				<span>Shares</span>
 				<span>Reposts</span>
 				<span>Engagement</span>
+				<span>Engagement rate</span>
 			</div>
 			@totalsRow(models.Sum(posts))
 			for _, p := range posts {
@@ -143,7 +145,8 @@ templ postTable(posts []models.IGPost) {
 						<span>{ count(p.Saves) }</span>
 						<span>{ count(p.Shares) }</span>
 						<span>{ count(p.Reposts) }</span>
-						<span>{ percent(p.Engagement()) }</span>
+						<span>{ commas(p.Engagement()) }</span>
+						<span>{ percent(p.EngagementRate()) }</span>
 					</summary>
 					<div class="detail">
 						<a class="thumb" href={ templ.URL(p.Permalink) } target="_blank" rel="noopener">
@@ -174,7 +177,8 @@ templ totalsRow(t models.Totals) {
 		<span>{ commas(t.Saves) }</span>
 		<span>{ commas(t.Shares) }</span>
 		<span>{ commas(t.Reposts) }</span>
-		<span>{ percent(t.Engagement()) }</span>
+		<span>{ commas(t.Engagement) }</span>
+		<span>{ percent(t.EngagementRate()) }</span>
 	</div>
 }
 

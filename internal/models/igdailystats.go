@@ -57,9 +57,9 @@ type DayTotals struct {
 	NewFollowers, Views, Interactions int
 }
 
-// Engagement is interactions / views, the account-wide version of
-// IGPost.Engagement.
-func (t DayTotals) Engagement() (rate float64, ok bool) {
+// EngagementRate is interactions / views, the account-wide version of
+// IGPost.EngagementRate.
+func (t DayTotals) EngagementRate() (rate float64, ok bool) {
 	if t.Views == 0 {
 		return 0, false
 	}

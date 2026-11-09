@@ -274,17 +274,14 @@ func (m *IGPostModel) addCollabs(ctx context.Context, posts []IGPost) error {
 	return rows.Err()
 }
 
-// Engagement is (likes + comments + saves + shares + reposts) / views. ok is
-// false when there are no views to divide by (photos, or Meta hid them).
-// Counts Meta didn't send add nothing.
-func (p IGPost) Engagement() (rate float64, ok bool) {
+func (p IGPost) EngagementRate() (rate float64, ok bool) {
 	if p.Views == nil || *p.Views == 0 {
 		return 0, false
 	}
-	return float64(p.interactions()) / float64(*p.Views), true
+	return float64(p.Engagement()) / float64(*p.Views), true
 }
 
-func (p IGPost) interactions() int {
+func (p IGPost) Engagement() int {
 	n := 0
 	for _, c := range []*int{p.Likes, p.Comments, p.Saves, p.Shares, p.Reposts} {
 		if c != nil {
@@ -294,17 +291,13 @@ func (p IGPost) interactions() int {
 	return n
 }
 
-// Totals adds up a list of posts. Counts Meta didn't send are skipped.
 type Totals struct {
-	Posts, Likes, Comments, Views, Saves, Shares, Reposts int
+	Posts, Likes, Comments, Views, Saves, Shares, Reposts, Engagement int
 
-	// Only posts with views, so posts without them don't inflate Engagement
 	engagedInteractions, engagedViews int
 }
 
-// Engagement is the same rate as IGPost.Engagement, over every post that has
-// views.
-func (t Totals) Engagement() (rate float64, ok bool) {
+func (t Totals) EngagementRate() (rate float64, ok bool) {
 	if t.engagedViews == 0 {
 		return 0, false
 	}
@@ -326,8 +319,11 @@ func Sum(posts []IGPost) Totals {
 		add(&t.Saves, p.Saves)
 		add(&t.Shares, p.Shares)
 		add(&t.Reposts, p.Reposts)
+		e := p.Engagement()
+		t.Engagement += e
 		if p.Views != nil && *p.Views > 0 {
-			t.engagedInteractions += p.interactions()
+			// calculates engagement rate
+			t.engagedInteractions += e
 			t.engagedViews += *p.Views
 		}
 	}

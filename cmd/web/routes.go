@@ -15,6 +15,7 @@ func (app *application) routes() http.Handler {
 	protected.HandleFunc("GET /docs", app.docs)
 	protected.HandleFunc("GET /docs/sync", app.docsSync)
 	protected.HandleFunc("GET /docs/views", app.docsViews)
+	protected.HandleFunc("GET /docs/formulas", app.docsFormulas)
 	protected.HandleFunc("GET /settings", app.settings)
 	protected.HandleFunc("POST /categories", app.categoryCreatePost)
 	protected.HandleFunc("POST /categories/{id}/rename", app.categoryRenamePost)

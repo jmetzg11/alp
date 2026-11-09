@@ -143,6 +143,10 @@ func (app *application) docsViews(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.DocsViews())
 }
 
+func (app *application) docsFormulas(w http.ResponseWriter, r *http.Request) {
+	app.render(w, r, http.StatusOK, views.DocsFormulas())
+}
+
 // settings shows the company's connected accounts and the Connect link.
 func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")

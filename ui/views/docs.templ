@@ -13,6 +13,10 @@ templ Docs() {
 				<h2>IG View Count</h2>
 				<p>Where view counts come from.</p>
 			</a>
+			<a class="docs-card" href="/docs/formulas">
+				<h2>Formulas</h2>
+				<p>How engagement and other numbers are calculated.</p>
+			</a>
 		</div>
 	}
 }
@@ -163,6 +167,55 @@ templ DocsViews() {
 				Partners' photos and carousels stay blank unless the partner connects
 				their account to this site.
 			</p>
+		</article>
+	}
+}
+
+// DocsFormulas explains how the numbers are calculated. The engagement
+// formulas come from models.IGPost and models.DayTotals, so change both.
+templ DocsFormulas() {
+	@Layout("Formulas", "docs.css") {
+		@Nav("docs")
+		<article class="docs">
+			<a href="/docs">Docs</a>
+			<h1>Formulas</h1>
+			<p>A number Instagram didn't give us counts as zero.</p>
+			<h2>Analysis page</h2>
+			<p><strong>Engagement</strong> is the total interactions on a post:</p>
+			<pre><code>likes + comments + saves + shares + reposts</code></pre>
+			<p>
+				Likes and comments include the copies of a collab on each partner's
+				profile.
+			</p>
+			<p><strong>Engagement rate</strong> is engagement per view:</p>
+			<pre><code>engagement ÷ views</code></pre>
+			<p>
+				Posts without a view count, like partners' photos and carousels, show a
+				dash. They're left out of the total rate so they don't push it up, but
+				they still count toward total engagement.
+			</p>
+			<h2>Home page</h2>
+			<p>
+				<strong>Engagement</strong> is Instagram's total interactions on your
+				account for each day, added up over the dates you pick.
+			</p>
+			<p><strong>Engagement rate</strong> is engagement per view:</p>
+			<pre><code>engagement ÷ views</code></pre>
+			<h2>Why the two pages differ</h2>
+			<p>
+				For the same dates, the two pages count different things, so their
+				numbers won't match:
+			</p>
+			<ul>
+				<li>
+					<strong>Home page:</strong> interactions that happened during those
+					dates, on any post, even an old one.
+				</li>
+				<li>
+					<strong>Analysis page:</strong> all the interactions so far on posts
+					published during those dates.
+				</li>
+			</ul>
 		</article>
 	}
 }
