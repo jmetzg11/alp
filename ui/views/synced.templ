@@ -1,0 +1,16 @@
+package views
+
+import "time"
+
+templ SyncedAt(t *time.Time, staleAfter time.Duration) {
+	if t == nil {
+		<p class="synced-at">Not synced from Meta yet.</p>
+	} else {
+		<p class="synced-at">
+			{ "Data as of " + nyTime(*t) }
+			if time.Since(*t) > staleAfter {
+				<span class="stale">. the syncs may have stopped, see <a href="/logs">Logs</a></span>
+			}
+		</p>
+	}
+}

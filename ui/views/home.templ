@@ -9,7 +9,7 @@ import (
 )
 
 // Home is the Instagram overview. X and YouTube will get their own later.
-templ Home(username string, p models.Period) {
+templ Home(username string, p models.Period, syncedAt *time.Time) {
 	@Layout("Instagram", "home.css") {
 		@Nav("home")
 		<h1>Instagram</h1>
@@ -19,6 +19,7 @@ templ Home(username string, p models.Period) {
 				{ " · " + commas(*p.Followers) + " followers" }
 			}
 		</p>
+		@SyncedAt(syncedAt, statsStaleAfter)
 		<form class="filters" method="get" action="/">
 			<label>Start <input type="date" name="start" value={ p.Start.Format(time.DateOnly) }/></label>
 			<label>End <input type="date" name="end" value={ p.End.Format(time.DateOnly) }/></label>

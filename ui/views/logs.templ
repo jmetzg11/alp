@@ -8,9 +8,12 @@ import (
 	"alp.jmetzg11/internal/models"
 )
 
-// The longest normal gap between runs is 11.5 hours (12:30 to 00:00 UTC), so
-// past this the syncs have stopped.
-const syncStaleAfter = 14 * time.Hour
+
+const (
+	postsStaleAfter = 14 * time.Hour
+	statsStaleAfter = 26 * time.Hour
+	
+)
 
 // lastSuccess is nil until a run has worked.
 templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
@@ -18,7 +21,7 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 		@Nav("logs")
 		if lastSuccess == nil {
 			<p class="form-error">No successful sync yet.</p>
-		} else if time.Since(*lastSuccess) > syncStaleAfter {
+		} else if time.Since(*lastSuccess) > postsStaleAfter {
 			<p class="form-error">Last successful sync: { ago(*lastSuccess) }. The syncs may have stopped.</p>
 		} else {
 			<p class="last-sync">Last successful sync: { ago(*lastSuccess) }</p>
@@ -28,7 +31,7 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 				<table>
 					<thead>
 						<tr>
-							<th>Finished (UTC)</th>
+							<th>Finished (New York)</th>
 							<th>Sync</th>
 							<th>Result</th>
 							<th class="number">Run time</th>
@@ -41,7 +44,7 @@ templ Logs(lastSuccess *time.Time, runs []models.SyncRun) {
 					<tbody>
 						for _, r := range runs {
 							<tr>
-								<td class="when">{ r.FinishedAt.UTC().Format("Jan 2 15:04") }</td>
+								<td class="when">{ r.FinishedAt.In(newYork).Format("Jan 2 3:04 PM") }</td>
 								<td class="when">{ syncName(r) }</td>
 								if r.Error == "" {
 									<td>ok</td>

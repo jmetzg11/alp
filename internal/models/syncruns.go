@@ -47,7 +47,6 @@ func (m *SyncRunModel) Insert(ctx context.Context, r SyncRun) error {
 
 const recentRuns = 100
 
-// Recent is the latest runs, newest first.
 func (m *SyncRunModel) Recent(ctx context.Context) ([]SyncRun, error) {
 	query := `
 		SELECT kind, collabs, lookback_days, started_at, finished_at, pages, posts_seen,
@@ -63,10 +62,8 @@ func (m *SyncRunModel) Recent(ctx context.Context) ([]SyncRun, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[SyncRun])
 }
 
-// LastSuccess is when the latest post sync that worked finished, nil if none
-// has. Stats runs don't count, so one can't hide that the post syncs stopped.
-func (m *SyncRunModel) LastSuccess(ctx context.Context) (*time.Time, error) {
+func (m *SyncRunModel) LastSuccess(ctx context.Context, kind string) (*time.Time, error) {
 	var last *time.Time
-	err := m.DB.QueryRow(ctx, `SELECT max(finished_at) FROM sync_runs WHERE error IS NULL AND kind = $1`, SyncRunPosts).Scan(&last)
+	err := m.DB.QueryRow(ctx, `SELECT max(finished_at) FROM sync_runs WHERE error IS NULL AND kind = $1`, kind).Scan(&last)
 	return last, err
 }

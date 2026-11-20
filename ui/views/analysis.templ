@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"alp.jmetzg11/internal/models"
 )
@@ -18,9 +19,10 @@ type AnalysisSection struct {
 // start and end are YYYY-MM-DD. selected are the picked collab partners out
 // of partners. Categories are shortcuts that check their members' boxes. The
 // first section has every post, so its totals are the grand totals.
-templ Analysis(start, end string, selected, partners []string, categories []models.Category, sections []AnalysisSection) {
+templ Analysis(start, end string, selected, partners []string, categories []models.Category, sections []AnalysisSection, syncedAt *time.Time) {
 	@Layout("Analysis", "analysis.css") {
 		@Nav("analysis")
+		@SyncedAt(syncedAt, postsStaleAfter)
 		<form class="filters" method="get" action="/analysis">
 			<div class="dates">
 				<label>Start <input type="date" name="start" value={ start }/></label>

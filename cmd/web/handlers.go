@@ -16,8 +16,6 @@ func ping(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("OK"))
 }
 
-// home is the Instagram overview for a date range: the totals and the
-// followers graph. The form is a GET, so the dates stay in the URL.
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
 	account, err := app.account(r)
 	if err != nil {
@@ -35,7 +33,6 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The last 30 days we have by default. A bad or missing date falls back.
 	query := r.URL.Query()
 	end, err := time.Parse(time.DateOnly, query.Get("end"))
 	if err != nil {
@@ -51,12 +48,14 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 
 	period := models.Summarize(days, start, end)
 
-	app.render(w, r, http.StatusOK, views.Home(account.Username, period))
+	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunStats)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.render(w, r, http.StatusOK, views.Home(account.Username, period, syncedAt))
 }
 
-// analysis shows every post in a date range (last 30 days by default) in
-// three tables, optionally only those with the picked collab partners. The
-// form is a GET, so the filters stay in the URL.
 func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	account, err := app.account(r)
 	if err != nil {
@@ -109,10 +108,23 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		{Title: "Collabs I was invited to", Posts: models.Invited(posts, account.IGUserID)},
 	}
 
-	app.render(w, r, http.StatusOK, views.Analysis(start.Format(time.DateOnly), end.Format(time.DateOnly), usernames, partners, categories, sections))
+	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunPosts)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	app.render(w, r, http.StatusOK, views.Analysis(
+		start.Format(time.DateOnly),
+		end.Format(time.DateOnly),
+		usernames,
+		partners,
+		categories,
+		sections,
+		syncedAt,
+	))
 }
 
-// logs shows the latest sync runs and when one last worked.
 func (app *application) logs(w http.ResponseWriter, r *http.Request) {
 	runs, err := app.syncRuns.Recent(r.Context())
 	if err != nil {
@@ -120,7 +132,7 @@ func (app *application) logs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lastSuccess, err := app.syncRuns.LastSuccess(r.Context())
+	lastSuccess, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunPosts)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -146,7 +158,6 @@ func (app *application) docsFormulas(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.DocsFormulas())
 }
 
-// settings shows the company's connected accounts and the Connect link.
 func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 	companyID := app.sessionManager.GetInt64(r.Context(), "companyID")
 

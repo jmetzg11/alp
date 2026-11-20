@@ -137,3 +137,12 @@ button.secondary:hover {
 .htmx-request.htmx-indicator {
 	opacity: 1;
 }
+
+.synced-at {
+	margin: 0 0 var(--space);
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.synced-at .stale {
+	color: #b91c1c;
+}
