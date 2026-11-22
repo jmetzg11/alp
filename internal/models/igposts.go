@@ -17,6 +17,14 @@ const (
 	InviteStatusDeclined InviteStatus = "Declined"
 )
 
+type PostKind string
+
+const (
+	KindSolo    PostKind = "solo"
+	KindStarted PostKind = "started"
+	KindInvited PostKind = "invited"
+)
+
 type IGPost struct {
 	ID           int64 // set when read from the db, not used by Save
 	IGMediaID    string
@@ -140,28 +148,6 @@ func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error
 	return posts, err
 }
 
-// Started is the posts we made and have collabs on. igUserID is our account.
-func Started(posts []IGPost, igUserID string) []IGPost {
-	var started []IGPost
-	for _, p := range posts {
-		if p.IGUserID == igUserID && len(p.Collabs) > 0 {
-			started = append(started, p)
-		}
-	}
-	return started
-}
-
-// Invited is the posts someone else made, that we were invited to.
-func Invited(posts []IGPost, igUserID string) []IGPost {
-	var invited []IGPost
-	for _, p := range posts {
-		if p.IGUserID != igUserID {
-			invited = append(invited, p)
-		}
-	}
-	return invited
-}
-
 // Partners lists everyone we've collabed with, either way.
 func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
 	rows, err := m.DB.Query(ctx, `SELECT DISTINCT username FROM ig_post_collabs ORDER BY username`)
@@ -178,8 +164,6 @@ type PartnerReels struct {
 	Oldest   time.Time
 }
 
-// ReelPartners lists the partners with reels posted since. Photos and carousels
-// don't count: Meta has no views for them.
 func (m *IGPostModel) ReelPartners(ctx context.Context, since time.Time) ([]PartnerReels, error) {
 	rows, err := m.DB.Query(ctx, `
 		SELECT username, min(posted_at)
@@ -193,9 +177,6 @@ func (m *IGPostModel) ReelPartners(ctx context.Context, since time.Time) ([]Part
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PartnerReels])
 }
 
-// SaveViews updates partner posts we already have, and returns how many. It
-// never adds any: most of a partner's feed has nothing to do with us. mediaIDs
-// and views line up.
 func (m *IGPostModel) SaveViews(ctx context.Context, mediaIDs []string, views []int) (int, error) {
 	tag, err := m.DB.Exec(ctx, `
 		UPDATE ig_posts p SET views = v.views
@@ -207,7 +188,6 @@ func (m *IGPostModel) SaveViews(ctx context.Context, mediaIDs []string, views []
 	return int(tag.RowsAffected()), nil
 }
 
-// list runs a posts query, newest first.
 func (m *IGPostModel) list(ctx context.Context, where string, args ...any) ([]IGPost, error) {
 	query := `
 		SELECT id, ig_media_id, COALESCE(ig_user_id, ''), username, caption, media_url,
@@ -236,7 +216,6 @@ func (m *IGPostModel) list(ctx context.Context, where string, args ...any) ([]IG
 	return posts, rows.Err()
 }
 
-// addCollabs fills in Collabs for the posts with one query.
 func (m *IGPostModel) addCollabs(ctx context.Context, posts []IGPost) error {
 	if len(posts) == 0 {
 		return nil
@@ -289,6 +268,17 @@ func (p IGPost) Engagement() int {
 		}
 	}
 	return n
+}
+
+func (p IGPost) Kind(igUserID string) PostKind {
+	switch {
+	case p.IGUserID != igUserID:
+		return KindInvited
+	case len(p.Collabs) > 0:
+		return KindStarted
+	default:
+		return KindSolo
+	}
 }
 
 type Totals struct {

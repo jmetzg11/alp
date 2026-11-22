@@ -3,23 +3,18 @@ package views
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"alp.jmetzg11/internal/models"
 )
 
-// An AnalysisSection is one table on the Analysis page.
-type AnalysisSection struct {
-	Title string
-	Posts []models.IGPost
-}
-
-// Analysis is the filter form, the grand totals and one table per section.
-// start and end are YYYY-MM-DD. selected are the picked collab partners out
-// of partners. Categories are shortcuts that check their members' boxes. The
-// first section has every post, so its totals are the grand totals.
-templ Analysis(start, end string, selected, partners []string, categories []models.Category, sections []AnalysisSection, syncedAt *time.Time) {
+// Analysis is the filter form and one table of every matching post.
+// start and end are YYYY-MM-DD. kinds are the checked post kinds. selected
+// are the picked collab partners out of partners. Categories are shortcuts
+// that check their members' boxes.
+templ Analysis(start, end string, kinds, selected, partners []string, categories []models.Category, posts []models.IGPost, syncedAt *time.Time) {
 	@Layout("Analysis", "analysis.css") {
 		@Nav("analysis")
 		@SyncedAt(syncedAt, postsStaleAfter)
@@ -78,68 +73,65 @@ templ Analysis(start, end string, selected, partners []string, categories []mode
 					</div>
 				</details>
 			}
-			<button type="submit">Apply</button>
+			<div class="kinds">
+				@kindBox("solo", "No collab", kinds)
+				@kindBox("started", "Collabs I started", kinds)
+				@kindBox("invited", "Collabs I was invited to", kinds)
+				<button type="submit">Apply</button>
+			</div>
 		</form>
 		<script src="/static/js/analysis.js" defer></script>
-		if len(sections) > 0 {
-			@grandTotals(models.Sum(sections[0].Posts))
-		}
-		for _, s := range sections {
-			<details class="section">
-				<summary>{ s.Title }</summary>
-				<div class="results">
-					@postTable(s.Posts)
-				</div>
-			</details>
-		}
+		@totals(models.Sum(posts))
+		<div class="results">
+			@postTable(posts)
+		</div>
 	}
 }
 
-templ grandTotals(t models.Totals) {
-	<dl class="grand-totals">
-		@total("Posts", commas(t.Posts))
-		@total("Likes", commas(t.Likes))
-		@total("Comments", commas(t.Comments))
-		@total("Views", commas(t.Views))
-		@total("Saves", commas(t.Saves))
-		@total("Shares", commas(t.Shares))
-		@total("Reposts", commas(t.Reposts))
-		@total("Engagement", commas(t.Engagement))
-		@total("Engagement rate", percent(t.EngagementRate()))
-	</dl>
+templ kindBox(value, label string, kinds []string) {
+	<label>
+		<input type="checkbox" name="kind" value={ value } checked?={ slices.Contains(kinds, value) }/>
+		{ label }
+	</label>
 }
 
-templ total(name, value string) {
-	<div>
-		<dt>{ name }</dt>
-		<dd>{ value }</dd>
-	</div>
-}
-
-// postTable is a spreadsheet-like list: a header, a totals row, then one row
-// per post that expands to show the picture and caption.
+// postTable is a spreadsheet-like list: a header, then one row per post that
+// expands to show the picture and caption.
 templ postTable(posts []models.IGPost) {
 	if len(posts) == 0 {
 		<p class="empty">No posts.</p>
 	} else {
 		<div class="table">
 			<div class="row head">
-				<span>Date</span>
-				<span>Partner</span>
-				<span>Likes</span>
-				<span>Comments</span>
-				<span>Views</span>
-				<span>Saves</span>
-				<span>Shares</span>
-				<span>Reposts</span>
-				<span>Engagement</span>
-				<span>Engagement rate</span>
+				<span><input type="checkbox" class="pick-all" title="Select all"/></span>
+				<span data-sort="date">Date</span>
+				<span data-sort="partner">Partner</span>
+				<span data-sort="likes">Likes</span>
+				<span data-sort="comments" title="Comments">Cmts</span>
+				<span data-sort="views">Views</span>
+				<span data-sort="saves">Saves</span>
+				<span data-sort="shares">Shares</span>
+				<span data-sort="reposts">Reposts</span>
+				<span data-sort="engagement" title="Engagement">Eng.</span>
+				<span data-sort="rate" title="Engagement rate">Rate</span>
 			</div>
-			@totalsRow(models.Sum(posts))
 			for _, p := range posts {
-				<details>
+				<details
+					class="post"
+					data-date={ strconv.FormatInt(p.PostedAt.Unix(), 10) }
+					data-partner={ partners(p) }
+					data-likes={ raw(p.Likes) }
+					data-comments={ raw(p.Comments) }
+					data-views={ raw(p.Views) }
+					data-saves={ raw(p.Saves) }
+					data-shares={ raw(p.Shares) }
+					data-reposts={ raw(p.Reposts) }
+					data-engagement={ strconv.Itoa(p.Engagement()) }
+					data-rate={ rawRate(p.EngagementRate()) }
+				>
 					<summary class="row">
-						<span>{ p.PostedAt.Format("Jan 2, 2006") }</span>
+						<span><input type="checkbox" class="pick"/></span>
+						<span>{ postDate(p.PostedAt, spansYears(posts)) }</span>
 						<span class="partner">{ partners(p) }</span>
 						<span>{ count(p.Likes) }</span>
 						<span>{ count(p.Comments) }</span>
@@ -169,18 +161,29 @@ templ postTable(posts []models.IGPost) {
 	}
 }
 
-templ totalsRow(t models.Totals) {
-	<div class="row totals">
-		<span>Total</span>
-		<span>{ commas(t.Posts) } posts</span>
-		<span>{ commas(t.Likes) }</span>
-		<span>{ commas(t.Comments) }</span>
-		<span>{ commas(t.Views) }</span>
-		<span>{ commas(t.Saves) }</span>
-		<span>{ commas(t.Shares) }</span>
-		<span>{ commas(t.Reposts) }</span>
-		<span>{ commas(t.Engagement) }</span>
-		<span>{ percent(t.EngagementRate()) }</span>
+// totals is every post in the table, or only the checked ones: analysis.js
+// rewrites the numbers and the label.
+templ totals(t models.Totals) {
+	<div class="totals">
+		<p class="label">Total</p>
+		<dl>
+			@total("Posts", "posts", commas(t.Posts))
+			@total("Likes", "likes", commas(t.Likes))
+			@total("Comments", "comments", commas(t.Comments))
+			@total("Views", "views", commas(t.Views))
+			@total("Saves", "saves", commas(t.Saves))
+			@total("Shares", "shares", commas(t.Shares))
+			@total("Reposts", "reposts", commas(t.Reposts))
+			@total("Engagement", "engagement", commas(t.Engagement))
+			@total("Engagement rate", "rate", percent(t.EngagementRate()))
+		</dl>
+	</div>
+}
+
+templ total(name, field, value string) {
+	<div>
+		<dt>{ name }</dt>
+		<dd data-total={ field }>{ value }</dd>
 	</div>
 }
 

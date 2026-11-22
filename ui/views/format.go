@@ -52,6 +52,33 @@ func percent(rate float64, ok bool) string {
 	return strconv.FormatFloat(rate*100, 'f', 1, 64) + "%"
 }
 
+func raw(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+func rawRate(rate float64, ok bool) string {
+	if !ok {
+		return ""
+	}
+	return strconv.FormatFloat(rate, 'f', -1, 64)
+}
+
+func postDate(t time.Time, withYear bool) string {
+	if withYear {
+		return t.Format("Jan 2, 2006")
+	}
+	return t.Format("Jan 2")
+}
+
+// spansYears is true when the posts aren't all from one year. They're newest
+// first, so the ends are enough.
+func spansYears(posts []models.IGPost) bool {
+	return len(posts) > 0 && posts[0].PostedAt.Year() != posts[len(posts)-1].PostedAt.Year()
+}
+
 // image is the picture to show: the thumbnail for videos, the media itself
 // otherwise.
 func image(p models.IGPost) string {

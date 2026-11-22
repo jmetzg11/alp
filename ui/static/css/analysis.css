@@ -69,48 +69,62 @@
 	gap: 0.35rem;
 	color: var(--fg);
 }
-.filters button {
-	align-self: flex-start;
+/* Post kind toggles, styled like the category pills, with Apply after them */
+.kinds {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+.kinds label {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.4rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	color: var(--fg);
+	cursor: pointer;
+}
+.kinds label:has(input:checked) {
+	border-color: var(--accent);
+	background: #e7f0ff;
 }
 
-/* Grand totals for everything the filter matched */
-.grand-totals {
-	margin: 0 0 var(--space);
+/* Totals for the table, or for the checked rows */
+.totals {
+	margin-bottom: var(--space);
 	padding: var(--space);
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
+}
+.totals .label {
+	margin: 0 0 0.5rem;
+	font-weight: 600;
+}
+.totals dl {
+	margin: 0;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space) calc(var(--space) * 2);
 }
-.grand-totals dt {
+.totals dt {
 	color: var(--muted);
 	font-size: 0.8rem;
 }
-.grand-totals dd {
+.totals dd {
 	margin: 0;
 	font-size: 1.4rem;
 	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 }
 
-/* One collapsible section per table */
-.section {
-	margin-bottom: var(--space);
+.results {
+	padding: var(--space);
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
-}
-.section > summary {
-	padding: var(--space);
-	font-weight: 600;
-	cursor: pointer;
-}
-.section[open] > summary {
-	border-bottom: 1px solid var(--border);
-}
-.results {
-	padding: var(--space);
 	/* The table scrolls sideways on narrow screens */
 	overflow-x: auto;
 }
@@ -119,19 +133,27 @@
 	color: var(--muted);
 }
 
-/* Spreadsheet rows: date, partner, then eight numbers */
+/* Spreadsheet rows: checkbox, date, partner, then eight numbers. The columns
+   are set once on .table and every row shares them through subgrid, so each
+   column is as wide as its widest cell, like a real table. */
 .table {
-	min-width: 960px;
+	display: grid;
+	grid-template-columns: auto auto minmax(8rem, 1fr) repeat(8, auto);
+	column-gap: 0.75rem;
 	font-size: 0.9rem;
 }
+.table > details,
 .row {
+	grid-column: 1 / -1;
 	display: grid;
-	grid-template-columns: 7rem minmax(10rem, 1fr) repeat(8, 5.5rem);
-	gap: 0.5rem;
+	grid-template-columns: subgrid;
+}
+.row {
 	padding: 0.4rem 0.5rem;
 	border-bottom: 1px solid var(--border);
+	white-space: nowrap;
 }
-.row span:nth-child(n + 3) {
+.row span:nth-child(n + 4) {
 	text-align: right;
 	font-variant-numeric: tabular-nums;
 }
@@ -139,9 +161,15 @@
 	color: var(--muted);
 	font-size: 0.8rem;
 }
-.row.totals {
-	background: var(--bg);
-	font-weight: 600;
+.row.head [data-sort] {
+	cursor: pointer;
+	user-select: none;
+}
+.row.head [data-dir="asc"]::after {
+	content: " ▲";
+}
+.row.head [data-dir="desc"]::after {
+	content: " ▼";
 }
 summary.row {
 	cursor: pointer;
@@ -161,6 +189,11 @@ details[open] > summary.row {
 }
 
 /* What an expanded row shows */
+/* An open details puts everything after its summary in one box, and in a
+   grid that box would sit in the first (checkbox) column */
+.table > details::details-content {
+	grid-column: 1 / -1;
+}
 .detail {
 	display: flex;
 	gap: var(--space);

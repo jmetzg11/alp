@@ -87,6 +87,11 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	}
 	usernames := query["username"]
 
+	kinds := query["kind"]
+	if !query.Has("start") {
+		kinds = []string{string(models.KindSolo), string(models.KindStarted), string(models.KindInvited)}
+	}
+
 	partners, err := app.igPosts.Partners(r.Context())
 	if err != nil {
 		app.serverError(w, r, err)
@@ -109,11 +114,9 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sections := []views.AnalysisSection{
-		{Title: "All posts", Posts: posts},
-		{Title: "Collabs I started", Posts: models.Started(posts, account.IGUserID)},
-		{Title: "Collabs I was invited to", Posts: models.Invited(posts, account.IGUserID)},
-	}
+	posts = slices.DeleteFunc(posts, func(p models.IGPost) bool {
+		return !slices.Contains(kinds, string(p.Kind(account.IGUserID)))
+	})
 
 	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunPosts)
 	if err != nil {
@@ -124,10 +127,11 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Analysis(
 		start.Format(time.DateOnly),
 		end.Format(time.DateOnly),
+		kinds,
 		usernames,
 		partners,
 		categories,
-		sections,
+		posts,
 		syncedAt,
 	))
 }

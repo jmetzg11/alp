@@ -126,3 +126,102 @@ if (box) {
 		}
 	}).observe(list);
 }
+
+// Post table: totals follow the checked rows (all rows when none are), and a
+// click on a header sorts by it. Rows carry their raw numbers as data-*
+// attributes, empty when Meta didn't send one.
+const table = document.querySelector(".table");
+
+if (table) {
+	const rows = () => [...table.querySelectorAll("details.post")];
+	const counts = ["likes", "comments", "views", "saves", "shares", "reposts"];
+	const engaged = ["likes", "comments", "saves", "shares", "reposts"];
+	const totals = document.querySelector(".totals");
+	const fmt = new Intl.NumberFormat("en-US");
+
+	const num = (row, field) => Number(row.dataset[field] || 0);
+
+	// Same rule as models.Sum: the rate only counts posts with views
+	function update() {
+		const picked = rows().filter((r) => r.querySelector(".pick").checked);
+		const use = picked.length > 0 ? picked : rows();
+
+		const sum = Object.fromEntries(counts.map((f) => [f, 0]));
+		let engagement = 0;
+		let rateEngagement = 0;
+		let rateViews = 0;
+
+		for (const r of use) {
+			for (const f of counts) {
+				sum[f] += num(r, f);
+			}
+			const e = engaged.reduce((n, f) => n + num(r, f), 0);
+			engagement += e;
+			if (num(r, "views") > 0) {
+				rateEngagement += e;
+				rateViews += num(r, "views");
+			}
+		}
+
+		for (const f of counts) {
+			totals.querySelector(`[data-total="${f}"]`).textContent = fmt.format(sum[f]);
+		}
+		totals.querySelector('[data-total="engagement"]').textContent = fmt.format(engagement);
+		totals.querySelector('[data-total="rate"]').textContent =
+			rateViews > 0 ? `${(rateEngagement / rateViews * 100).toFixed(1)}%` : "—";
+		totals.querySelector(".label").textContent = picked.length > 0 ? "Selected" : "Total";
+		totals.querySelector('[data-total="posts"]').textContent = fmt.format(use.length);
+	}
+
+	// Checked when every row is, a dash when only some are
+	const pickAll = table.querySelector(".pick-all");
+
+	function syncPickAll() {
+		const boxes = rows().map((r) => r.querySelector(".pick"));
+		const n = boxes.filter((b) => b.checked).length;
+		pickAll.checked = n > 0 && n === boxes.length;
+		pickAll.indeterminate = n > 0 && n < boxes.length;
+	}
+
+	table.addEventListener("change", (e) => {
+		if (e.target === pickAll) {
+			for (const r of rows()) {
+				r.querySelector(".pick").checked = pickAll.checked;
+			}
+		}
+		if (e.target === pickAll || e.target.matches(".pick")) {
+			syncPickAll();
+			update();
+		}
+	});
+
+	const head = table.querySelector(".row.head");
+	let sortKey = "date";
+	let desc = true;
+
+	// Empty values go last whichever way it's sorted
+	function compare(a, b) {
+		const x = a.dataset[sortKey];
+		const y = b.dataset[sortKey];
+		if (x === "" || y === "") {
+			return (x === "") - (y === "");
+		}
+		const order = sortKey === "partner" ? x.localeCompare(y) : Number(x) - Number(y);
+		return desc ? -order : order;
+	}
+
+	head.addEventListener("click", (e) => {
+		const key = e.target.dataset.sort;
+		if (!key) {
+			return;
+		}
+		desc = key === sortKey ? !desc : true;
+		sortKey = key;
+		// append moves the rows, so they land after the head
+		table.append(...rows().sort(compare));
+
+		for (const s of head.querySelectorAll("[data-sort]")) {
+			s.dataset.dir = s.dataset.sort === key ? (desc ? "desc" : "asc") : "";
+		}
+	});
+}
