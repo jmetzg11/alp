@@ -6,11 +6,14 @@ import (
 	"os"
 	"time"
 
+	"alp.jmetzg11/internal/igsync"
 	"alp.jmetzg11/internal/meta"
 	"alp.jmetzg11/internal/models"
 	"github.com/alexedwards/scs/pgxstore"
 	"github.com/alexedwards/scs/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/log"
 )
 
 type application struct {
@@ -23,6 +26,7 @@ type application struct {
 	igDailyStats   *models.IGDailyStatsModel
 	categories     *models.CategoryModel
 	syncRuns       *models.SyncRunModel
+	temporal       *igsync.Client
 	meta           *meta.Client
 	sessionManager *scs.SessionManager
 }
@@ -54,6 +58,18 @@ func main() {
 	}
 	defer db.Close()
 
+	// Lazy, so the site still starts when Temporal is down. HostPort defaults to
+	// localhost:7233 when TEMPORAL_ADDRESS is empty
+	temporalClient, err := client.NewLazyClient(client.Options{
+		HostPort: os.Getenv("TEMPORAL_ADDRESS"),
+		Logger:   log.NewStructuredLogger(logger),
+	})
+	if err != nil {
+		logger.Error(err.Error())
+		os.Exit(1)
+	}
+	defer temporalClient.Close()
+
 	sessionManager := scs.New()
 	sessionManager.Store = pgxstore.New(db)
 	sessionManager.Lifetime = 7 * 24 * time.Hour
@@ -69,6 +85,7 @@ func main() {
 		igDailyStats:   &models.IGDailyStatsModel{DB: db},
 		categories:     &models.CategoryModel{DB: db},
 		syncRuns:       &models.SyncRunModel{DB: db},
+		temporal:       &igsync.Client{Temporal: temporalClient, Runs: &models.SyncRunModel{DB: db}},
 		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),
 		sessionManager: sessionManager,
 	}

@@ -3,6 +3,7 @@ package igsync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"time"
@@ -15,13 +16,16 @@ import (
 
 type PartnerViewsInput struct {
 	AccountID    int64
-	LookbackDays int // how far back to go, from when the run starts
+	LookbackDays int  // how far back to go, from when the run starts
+	Custom       bool // started from the sync page, not a schedule
 
 	// Set when the run continues as new, so it picks up where it left off
-	Partners []models.PartnerReels // still to do, starting with the current one
-	After    string
-	Run      models.SyncRun // the totals so far
-	Skipped  []string       // partners skipped so far
+	Partners      []models.PartnerReels // still to do, starting with the current one
+	PartnersTotal int
+	PartnerPage   int // pages done of the current partner
+	After         string
+	Run           models.SyncRun // the totals so far
+	Skipped       []string       // partners skipped so far
 }
 
 // PartnerViewsResult is the Result in the Temporal UI: the run, and who to look
@@ -39,15 +43,21 @@ func PartnerViews(ctx workflow.Context, in PartnerViewsInput) (PartnerViewsResul
 
 	if in.Run.StartedAt.IsZero() {
 		now := workflow.Now(ctx)
-		in.Run = models.SyncRun{Kind: models.SyncRunViews, LookbackDays: in.LookbackDays, StartedAt: now}
+		in.Run = models.SyncRun{Kind: models.SyncRunViews, LookbackDays: in.LookbackDays, Custom: in.Custom, StartedAt: now}
+
+		err := startRun(ctx, &in.Run)
+		if err != nil {
+			return PartnerViewsResult{}, err
+		}
 
 		var s *Syncer
 		since := now.AddDate(0, 0, -in.LookbackDays)
-		err := workflow.ExecuteActivity(ctx, s.ListPartners, since).Get(ctx, &in.Partners)
+		err = workflow.ExecuteActivity(ctx, s.ListPartners, since).Get(ctx, &in.Partners)
 		if err != nil {
 			run, err := recordRun(ctx, in.Run, err)
 			return PartnerViewsResult{SyncRun: run}, err
 		}
+		in.PartnersTotal = len(in.Partners)
 	}
 
 	err := fetchPartners(ctx, &in)
@@ -73,12 +83,25 @@ func fetchPartners(ctx workflow.Context, in *PartnerViewsInput) error {
 			in.Skipped = append(in.Skipped, page.Partner)
 		}
 
+		in.PartnerPage++
+		partner := in.PartnersTotal - len(in.Partners) + 1
+		in.Run.Progress = fmt.Sprintf("@%s page %d, partner %d of %d", page.Partner, in.PartnerPage, partner, in.PartnersTotal)
+		if len(in.Skipped) > 0 {
+			in.Run.Progress += fmt.Sprintf(", %d skipped", len(in.Skipped))
+		}
+
 		in.After = page.Next
 		if page.Next == "" {
 			in.Partners = in.Partners[1:]
+			in.PartnerPage = 0
 			if len(in.Partners) == 0 {
 				return nil
 			}
+		}
+
+		err = saveProgress(ctx, in.Run)
+		if err != nil {
+			return err
 		}
 
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {

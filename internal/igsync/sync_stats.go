@@ -2,6 +2,7 @@ package igsync
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"alp.jmetzg11/internal/meta"
@@ -14,7 +15,8 @@ import (
 
 type DailyStatsInput struct {
 	AccountID int64
-	Days      int // how many days to fetch, going back from yesterday
+	Days      int  // how many days to fetch, going back from yesterday
+	Custom    bool // started from the sync page, not a schedule
 }
 
 // DailyStats saves one row per day, newest first, then records the run. The
@@ -23,8 +25,13 @@ type DailyStatsInput struct {
 func DailyStats(ctx workflow.Context, in DailyStatsInput) (models.SyncRun, error) {
 	ctx = withActivityOptions(ctx)
 
-	run := models.SyncRun{Kind: models.SyncRunStats, LookbackDays: in.Days, StartedAt: workflow.Now(ctx)}
-	err := fetchDays(ctx, in, &run)
+	run := models.SyncRun{Kind: models.SyncRunStats, LookbackDays: in.Days, Custom: in.Custom, StartedAt: workflow.Now(ctx)}
+	err := startRun(ctx, &run)
+	if err != nil {
+		return run, err
+	}
+
+	err = fetchDays(ctx, in, &run)
 	return recordRun(ctx, run, err)
 }
 
@@ -46,6 +53,14 @@ func fetchDays(ctx workflow.Context, in DailyStatsInput, run *models.SyncRun) er
 			return err
 		}
 		run.Pages++
+		run.Progress = fmt.Sprintf("day %d of %d, %s", run.Pages, in.Days, shortDate(date))
+
+		if run.Pages < in.Days {
+			err = saveProgress(ctx, *run)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

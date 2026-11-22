@@ -2,6 +2,7 @@ package igsync
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -17,6 +18,7 @@ type SyncInput struct {
 	AccountID    int64
 	Collabs      bool // false: /media, true: /collaborative_media
 	LookbackDays int  // how far back to go, from when the run starts
+	Custom       bool // started from the sync page, not a schedule
 
 	// Set when the run continues as new, so it picks up where it left off
 	Since time.Time
@@ -32,7 +34,12 @@ func Sync(ctx workflow.Context, in SyncInput) (models.SyncRun, error) {
 	if in.Since.IsZero() {
 		now := workflow.Now(ctx)
 		in.Since = now.AddDate(0, 0, -in.LookbackDays)
-		in.Run = models.SyncRun{Kind: models.SyncRunPosts, Collabs: in.Collabs, LookbackDays: in.LookbackDays, StartedAt: now}
+		in.Run = models.SyncRun{Kind: models.SyncRunPosts, Collabs: in.Collabs, LookbackDays: in.LookbackDays, Custom: in.Custom, StartedAt: now}
+
+		err := startRun(ctx, &in.Run)
+		if err != nil {
+			return models.SyncRun{}, err
+		}
 	}
 
 	err := fetchPages(ctx, &in)
@@ -59,11 +66,20 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 		}
 
 		addPage(&in.Run, page)
+		in.Run.Progress = fmt.Sprintf("page %d", in.Run.Pages)
+		if page.Oldest != "" {
+			in.Run.Progress += fmt.Sprintf(", back to %s (stops at %s)", shortDate(page.Oldest), in.Since.Format("Jan 2"))
+		}
 
 		if page.Next == "" {
 			return nil
 		}
 		in.After = page.Next
+
+		err = saveProgress(ctx, in.Run)
+		if err != nil {
+			return err
+		}
 
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return workflow.NewContinueAsNewError(ctx, Sync, *in)

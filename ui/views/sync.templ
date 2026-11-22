@@ -1,0 +1,194 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+
+	"alp.jmetzg11/internal/igsync"
+	"alp.jmetzg11/internal/models"
+)
+
+const (
+	postsStaleAfter = 14 * time.Hour
+	statsStaleAfter = 26 * time.Hour
+)
+
+// flash is a one-time message from the previous request, or "". The div at
+// the bottom loads SyncRuns, then reloads it every 5 seconds.
+templ SyncPage(flash string) {
+	@Layout("Sync", "sync.css") {
+		@Nav("sync")
+		if flash != "" {
+			<p class="flash">{ flash }</p>
+		}
+		@startSyncForm()
+		<div hx-get="/sync/runs" hx-trigger="load, every 5s"></div>
+	}
+}
+
+var syncChoices = []struct{ value, name, help string }{
+	{igsync.SyncOwn, "Own posts", "Your posts: new ones, plus their likes, comments, views, saves and shares."},
+	{igsync.SyncCollabs, "Collabs", "Posts other accounts invited you to collab on: new ones, plus their likes, comments and views when Instagram shares them."},
+	{igsync.SyncViews, "Partner views", "Views on partners' reels, for the ones Collabs couldn't get. Slow: it goes through each partner's feed."},
+	{igsync.SyncStats, "Daily stats", "The home page numbers for each day, going back from yesterday: views, interactions, new followers, and today's follower count. Instagram keeps about 90 days."},
+}
+
+templ startSyncForm() {
+	<form class="start-sync" method="post" action="/sync">
+		<fieldset>
+			<legend>Start a sync</legend>
+			for _, s := range syncChoices {
+				<label class="sync-choice">
+					<input type="radio" name="sync" value={ s.value } checked?={ s.value == igsync.SyncOwn }/>
+					<span>
+						<strong>{ s.name }</strong>
+						<span class="hint">{ s.help }</span>
+					</span>
+				</label>
+			}
+		</fieldset>
+		<div class="start-row">
+			<label>
+				Days back
+				<input type="number" name="days" min="1" max="99" value="7" required/>
+			</label>
+			<button type="submit">Start sync</button>
+		</div>
+	</form>
+}
+
+// lastSuccess is nil until a run has worked. waits has the running runs
+// waiting on a retry, by run ID.
+templ SyncRuns(lastSuccess *time.Time, runs []models.SyncRun, waits map[int64]igsync.RunState) {
+	if lastSuccess == nil {
+		<p class="form-error">No successful sync yet.</p>
+	} else if time.Since(*lastSuccess) > postsStaleAfter {
+		<p class="form-error">Last successful sync: { ago(*lastSuccess) }. The syncs may have stopped.</p>
+	} else {
+		<p class="last-sync">Last successful sync: { ago(*lastSuccess) }</p>
+	}
+	if len(runs) > 0 {
+		<div class="runs">
+			<table>
+				<thead>
+					<tr>
+						<th>Started (New York)</th>
+						<th>Sync</th>
+						<th>Started by</th>
+						<th>Result</th>
+						<th class="number">Run time</th>
+						<th class="number">Pages</th>
+						<th class="number">Posts</th>
+						<th class="number">New</th>
+						<th class="number">Meta usage</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range runs {
+						<tr class={ templ.KV("running", r.FinishedAt == nil) }>
+							<td class="when">{ r.StartedAt.In(newYork).Format("Jan 2 3:04 PM") }</td>
+							<td class="when">{ syncName(r) }</td>
+							<td>{ startedBy(r) }</td>
+							if r.FinishedAt == nil {
+								<td class="progress">
+									{ progress(r) }
+									if wait, ok := waits[r.ID]; ok {
+										<span class="wait">{ "trying again in " + runTime(time.Until(wait.RetryAt)) + ": " + wait.Reason }</span>
+									}
+								</td>
+							} else if r.Error == "" {
+								<td>ok</td>
+							} else {
+								<td class="failed">{ "failed: " + r.Error }</td>
+							}
+							<td class="number">{ duration(r) }</td>
+							<td class="number">{ strconv.Itoa(r.Pages) }</td>
+							<td class="number">{ postCount(r, r.PostsSeen) }</td>
+							<td class="number">{ postCount(r, r.PostsNew) }</td>
+							<td class="number">{ usage(r.PeakUsagePct) }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+func syncName(r models.SyncRun) string {
+	name := "Own"
+	if r.Kind == models.SyncRunStats {
+		name = "Daily stats"
+	} else if r.Kind == models.SyncRunViews {
+		name = "Partner views"
+	} else if r.Collabs {
+		name = "Collabs"
+	}
+	if r.LookbackDays == 1 {
+		return name + ", 1 day"
+	}
+	return fmt.Sprintf("%s, %d days", name, r.LookbackDays)
+}
+
+func startedBy(r models.SyncRun) string {
+	if r.Custom {
+		return "Custom"
+	}
+	return "Schedule"
+}
+
+func progress(r models.SyncRun) string {
+	if r.Progress == "" {
+		return "starting"
+	}
+	return r.Progress
+}
+
+func duration(r models.SyncRun) string {
+	if r.FinishedAt == nil {
+		return runTime(time.Since(r.StartedAt)) + " so far"
+	}
+	return runTime(r.FinishedAt.Sub(r.StartedAt))
+}
+
+// postCount is a post total for the table. Stats runs don't have any.
+func postCount(r models.SyncRun, n int) string {
+	if r.Kind == models.SyncRunStats {
+		return "–"
+	}
+	return strconv.Itoa(n)
+}
+
+func usage(pct *int) string {
+	if pct == nil {
+		return "–"
+	}
+	return fmt.Sprintf("%d%%", *pct)
+}
+
+func ago(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
+
+// runTime is how long a run took, like 45s, 12m or 3h 5m. Long runs are
+// usually the rate limit pauses.
+func runTime(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+}

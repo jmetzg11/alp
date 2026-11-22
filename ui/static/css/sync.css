@@ -1,0 +1,113 @@
+.last-sync {
+	margin: 0;
+	font-weight: 600;
+}
+
+.start-sync {
+	margin-bottom: calc(var(--space) * 1.5);
+	padding: var(--space);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.start-sync fieldset {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.start-sync legend {
+	margin-bottom: 0.5rem;
+	font-weight: 600;
+}
+.sync-choice {
+	flex-direction: row;
+	align-items: flex-start;
+	gap: 0.5rem;
+	padding: 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	color: var(--fg);
+	cursor: pointer;
+}
+.sync-choice:has(input:checked) {
+	border-color: var(--accent);
+	background: #e7f0ff;
+}
+.sync-choice .hint {
+	display: block;
+	margin-top: 0.2rem;
+	color: var(--muted);
+	font-size: 0.8rem;
+	line-height: 1.4;
+}
+.start-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 0.5rem;
+}
+.start-row input {
+	width: 6rem;
+}
+
+/* The table scrolls sideways on narrow screens */
+.runs {
+	margin-top: var(--space);
+	padding: var(--space);
+	overflow-x: auto;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.runs table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+.runs th,
+.runs td {
+	padding: 0.4rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+	text-align: left;
+}
+.runs th {
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 400;
+	white-space: nowrap;
+}
+.runs .number {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.runs .when {
+	white-space: nowrap;
+}
+.runs .failed {
+	color: #b42318;
+}
+.runs tr.running td {
+	background: #e7f0ff;
+}
+.runs .progress::before {
+	content: "";
+	display: inline-block;
+	width: 0.5rem;
+	height: 0.5rem;
+	margin-right: 0.4rem;
+	border-radius: 50%;
+	background: var(--accent);
+	animation: pulse 1.2s ease-in-out infinite;
+}
+.runs .wait {
+	display: block;
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+@keyframes pulse {
+	50% {
+		opacity: 0.25;
+	}
+}

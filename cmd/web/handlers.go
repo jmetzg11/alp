@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"alp.jmetzg11/internal/igsync"
 	"alp.jmetzg11/internal/models"
 	"alp.jmetzg11/ui/views"
 )
@@ -199,8 +200,15 @@ func csvRate(rate float64, ok bool) string {
 	return strconv.FormatFloat(rate*100, 'f', 2, 64) + "%"
 }
 
-func (app *application) logs(w http.ResponseWriter, r *http.Request) {
-	runs, err := app.syncRuns.Recent(r.Context())
+// syncPage is the start-a-sync form. The runs table loads from syncRunsTable.
+func (app *application) syncPage(w http.ResponseWriter, r *http.Request) {
+	flash := app.sessionManager.PopString(r.Context(), "flash")
+	app.render(w, r, http.StatusOK, views.SyncPage(flash))
+}
+
+// syncRunsTable is the part of the sync page htmx reloads every few seconds.
+func (app *application) syncRunsTable(w http.ResponseWriter, r *http.Request) {
+	runs, waits, err := app.temporal.RecentRuns(r.Context())
 	if err != nil {
 		app.serverError(w, r, err)
 		return
@@ -212,7 +220,35 @@ func (app *application) logs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	app.render(w, r, http.StatusOK, views.Logs(lastSuccess, runs))
+	app.render(w, r, http.StatusOK, views.SyncRuns(lastSuccess, runs, waits))
+}
+
+func (app *application) syncPost(w http.ResponseWriter, r *http.Request) {
+	account, err := app.account(r)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	days, err := strconv.Atoi(r.PostFormValue("days"))
+	if err != nil || days < 1 || days > 99 {
+		app.sessionManager.Put(r.Context(), "flash", "Pick between 1 and 99 days.")
+		http.Redirect(w, r, "/sync", http.StatusSeeOther)
+		return
+	}
+
+	err = app.temporal.Start(r.Context(), account.ID, r.PostFormValue("sync"), days)
+	if errors.Is(err, igsync.ErrUnknownSync) {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	app.sessionManager.Put(r.Context(), "flash", "Sync started. It shows up below in a few seconds.")
+	http.Redirect(w, r, "/sync", http.StatusSeeOther)
 }
 
 // docs is the home of the docs, with a card per page.

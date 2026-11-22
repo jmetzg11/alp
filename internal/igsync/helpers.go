@@ -54,25 +54,50 @@ func addPage(run *models.SyncRun, page PageResult) {
 	}
 }
 
-// recordRun saves the run for the logs page. err is how the run ended, and it's
-// what the workflow returns, so a failed run still shows as failed in Temporal.
+// startRun makes the run's row on the sync page and sets run.ID.
+func startRun(ctx workflow.Context, run *models.SyncRun) error {
+	run.WorkflowID = workflow.GetInfo(ctx).WorkflowExecution.ID
+
+	var s *Syncer
+	return workflow.ExecuteActivity(ctx, s.StartRun, *run).Get(ctx, &run.ID)
+}
+
+func saveProgress(ctx workflow.Context, run models.SyncRun) error {
+	var s *Syncer
+	return workflow.ExecuteActivity(ctx, s.SaveRun, run).Get(ctx, nil)
+}
+
+// recordRun finishes the run's row. err is how the run ended, and it's what
+// the workflow returns, so a failed run still shows as failed in Temporal.
 func recordRun(ctx workflow.Context, run models.SyncRun, err error) (models.SyncRun, error) {
-	run.FinishedAt = workflow.Now(ctx)
+	now := workflow.Now(ctx)
+	run.FinishedAt = &now
 	if err != nil {
 		run.Error = errorMessage(err)
 	}
 
-	var s *Syncer
-	recordErr := workflow.ExecuteActivity(ctx, s.RecordRun, run).Get(ctx, nil)
+	recordErr := saveProgress(ctx, run)
 	if err != nil {
 		return run, err
 	}
 	return run, recordErr
 }
 
-// RecordRun saves the run for the logs page.
-func (s *Syncer) RecordRun(ctx context.Context, run models.SyncRun) error {
-	return s.Runs.Insert(ctx, run)
+func (s *Syncer) StartRun(ctx context.Context, run models.SyncRun) (int64, error) {
+	return s.Runs.Start(ctx, run)
+}
+
+func (s *Syncer) SaveRun(ctx context.Context, run models.SyncRun) error {
+	return s.Runs.Update(ctx, run)
+}
+
+// shortDate turns a YYYY-MM-DD from a PageResult into "Oct 3".
+func shortDate(date string) string {
+	t, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	return t.Format("Jan 2")
 }
 
 func withActivityOptions(ctx workflow.Context) workflow.Context {

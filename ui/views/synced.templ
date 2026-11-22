@@ -9,7 +9,7 @@ templ SyncedAt(t *time.Time, staleAfter time.Duration) {
 		<p class="synced-at">
 			{ "Data as of " + nyTime(*t) }
 			if time.Since(*t) > staleAfter {
-				<span class="stale">. the syncs may have stopped, see <a href="/logs">Logs</a></span>
+				<span class="stale">. the syncs may have stopped, see <a href="/sync">Sync</a></span>
 			}
 		</p>
 	}
