@@ -1,42 +1,42 @@
 package views
 
 import (
-	"fmt"
-	"math"
 	"time"
 
 	"alp.jmetzg11/internal/models"
 )
 
 // Home is the Instagram overview. X and YouTube will get their own later.
-templ Home(username string, p models.Period, syncedAt *time.Time) {
+templ Home(username string, followers *int, start, end time.Time, unit models.Unit, buckets []models.Bucket, syncedAt *time.Time) {
 	@Layout("Instagram", "home.css") {
 		@Nav("home")
 		<h1>Instagram</h1>
 		<p class="subtitle">
 			{ "@" + username }
-			if p.Followers != nil {
-				{ " · " + commas(*p.Followers) + " followers" }
+			if followers != nil {
+				{ " · " + commas(*followers) + " followers" }
 			}
 		</p>
 		@SyncedAt(syncedAt, statsStaleAfter)
 		<form class="filters" method="get" action="/">
-			<label>Start <input type="date" name="start" value={ p.Start.Format(time.DateOnly) }/></label>
-			<label>End <input type="date" name="end" value={ p.End.Format(time.DateOnly) }/></label>
+			<label>Start <input type="date" name="start" value={ start.Format(time.DateOnly) }/></label>
+			<label>End <input type="date" name="end" value={ end.Format(time.DateOnly) }/></label>
+			<label>
+				Unit
+				<select name="unit">
+					for _, u := range models.Units {
+						<option value={ string(u) } selected?={ u == unit }>{ string(u) }</option>
+					}
+				</select>
+			</label>
 			<button type="submit">Apply</button>
-			<p class="data-start">
-				Data goes back to Aug 10, 2026.
-				if !p.FollowersSince.IsZero() {
-					{ " Followers go back to " + p.FollowersSince.Format("Jan 2, 2006") + "." }
-				}
-			</p>
+			<p class="data-start">Data goes back to Aug 10, 2026.</p>
 		</form>
 		<div class="charts">
-			for _, c := range homeCharts(p) {
+			for _, c := range homeCharts(buckets, unit) {
 				<section class="card">
 					<h2>{ c.Title }</h2>
-					<p class="detail">{ c.Detail }</p>
-					<div class="bars">
+					<div class="chart">
 						<canvas data-chart={ templ.JSONString(c) } role="img" aria-label={ c.Title }></canvas>
 					</div>
 				</section>
@@ -47,78 +47,43 @@ templ Home(username string, p models.Period, syncedAt *time.Time) {
 	}
 }
 
-// A barChart is the previous period next to this one. home.js draws it from
-// the JSON. A nil value is drawn as a dash, so missing data isn't mistaken for
-// zero.
-type barChart struct {
-	Title   string      `json:"-"`
-	Detail  string      `json:"-"`
-	Labels  [2]string   `json:"labels"`
-	Values  [2]*float64 `json:"values"`
-	Percent bool        `json:"percent"`
+type lineChart struct {
+	Title   string     `json:"-"`
+	Labels  []string   `json:"labels"`
+	Values  []*float64 `json:"values"`
+	Percent bool       `json:"percent"`
 }
 
-func homeCharts(p models.Period) []barChart {
-	labels := [2]string{previousLabel(p), periodLabel(p.Start, p.End)}
-	// The previous bar only shows once it's a full period
-	previous := func(n float64, ok bool) *float64 {
-		return value(n, ok && p.Comparable())
+func homeCharts(buckets []models.Bucket, unit models.Unit) []lineChart {
+	charts := []lineChart{
+		{Title: "Net followers"},
+		{Title: "Views"},
+		{Title: "Engagement"},
+		{Title: "Engagement rate", Percent: true},
 	}
-
-	thisRate, thisOK := p.This.EngagementRate()
-	previousRate, previousOK := p.Previous.EngagementRate()
-	thisNet, thisNetOK := p.This.NetFollowers()
-	previousNet, previousNetOK := p.Previous.NetFollowers()
-
-	charts := []barChart{
-		{
-			Title:  "Net followers",
-			Labels: labels,
-			// Only next to a previous period with the same number of days
-			Values: [2]*float64{
-				value(float64(previousNet), previousNetOK && p.Previous.FollowerDays == p.This.FollowerDays),
-				value(float64(thisNet), thisNetOK),
-			},
-		},
-		{
-			Title:  "Views",
-			Labels: labels,
-			Values: [2]*float64{previous(float64(p.Previous.Views), true), value(float64(p.This.Views), p.This.Days > 0)},
-		},
-		{
-			Title:  "Engagement",
-			Labels: labels,
-			Values: [2]*float64{previous(float64(p.Previous.Interactions), true), value(float64(p.This.Interactions), p.This.Days > 0)},
-		},
-		{
-			Title:   "Engagement rate",
-			Labels:  labels,
-			Values:  [2]*float64{previous(previousRate*100, previousOK), value(thisRate*100, thisOK)},
-			Percent: true,
-		},
-	}
-	for i := range charts {
-		charts[i].Detail = difference(charts[i])
+	for _, b := range buckets {
+		net, netOK := b.NetFollowers()
+		rate, rateOK := b.EngagementRate()
+		hasData := b.Days > 0
+		values := []*float64{
+			value(float64(net), netOK),
+			value(float64(b.Views), hasData),
+			value(float64(b.Interactions), hasData),
+			value(rate*100, rateOK),
+		}
+		for i := range charts {
+			charts[i].Labels = append(charts[i].Labels, bucketLabel(b, unit))
+			charts[i].Values = append(charts[i].Values, values[i])
+		}
 	}
 	return charts
 }
 
-// difference is this bar minus the previous one, like +1,234 or -1.5%, or ""
-// when either bar is missing.
-func difference(c barChart) string {
-	previous, this := c.Values[0], c.Values[1]
-	if previous == nil || this == nil {
-		return ""
+func bucketLabel(b models.Bucket, unit models.Unit) string {
+	if unit == models.Month {
+		return b.Start.Format("Jan")
 	}
-	d := *this - *previous
-	if c.Percent {
-		return fmt.Sprintf("%+.1f%%", d)
-	}
-	n := int(math.Round(d))
-	if n > 0 {
-		return "+" + commas(n)
-	}
-	return commas(n)
+	return b.Start.Format("Jan 2")
 }
 
 func value(n float64, ok bool) *float64 {
@@ -126,18 +91,4 @@ func value(n float64, ok bool) *float64 {
 		return nil
 	}
 	return &n
-}
-
-// periodLabel is a date range like Oct 9 – Nov 7, or one date for one day.
-func periodLabel(start, end time.Time) string {
-	if start.Equal(end) {
-		return end.Format("Jan 2")
-	}
-	return start.Format("Jan 2") + " – " + end.Format("Jan 2")
-}
-
-// previousLabel is the dates of the matching period right before this one.
-func previousLabel(p models.Period) string {
-	end := p.Start.AddDate(0, 0, -1)
-	return periodLabel(p.Start.AddDate(0, 0, -p.Length()), end)
 }

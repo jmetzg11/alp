@@ -7,7 +7,7 @@ h1 {
 	color: var(--muted);
 }
 
-/* The two dates and the button in a row */
+/* The dates, unit, and button in a row */
 .filters {
 	flex-direction: row;
 	flex-wrap: wrap;
@@ -26,13 +26,10 @@ h1 {
 	font-size: 0.85rem;
 }
 
-/* One card per metric: the previous period's bar next to this one's */
-:root {
-	--bar-previous: #c5cbe0;
-}
+/* One card per metric, wide enough for a line over the period */
 .charts {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(28rem, 100%), 1fr));
 	gap: var(--space);
 }
 .card {
@@ -45,14 +42,8 @@ h1 {
 	margin: 0;
 	font-size: 1rem;
 }
-.card .detail {
-	min-height: 1.2em;
-	margin: 0.25rem 0 0;
-	color: var(--muted);
-	font-size: 0.85rem;
-}
 /* Chart.js fills this box, so it needs a height and position */
-.bars {
+.chart {
 	position: relative;
 	height: 220px;
 	margin-top: var(--space);

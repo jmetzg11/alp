@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// IGDailyStats is one day of account stats. Counts are nil when Meta has
-// nothing for that day.
 type IGDailyStats struct {
 	Date         time.Time
 	Followers    *int
@@ -23,8 +21,76 @@ type IGDailyStatsModel struct {
 	DB *pgxpool.Pool
 }
 
-// Save upserts a day. COALESCE keeps what's there when a value is nil: only the
-// newest day gets a follower count, so a later run mustn't blank it out.
+type Unit string
+
+const (
+	Day   Unit = "day"
+	Week  Unit = "week"
+	Month Unit = "month"
+)
+
+var Units = []Unit{Day, Week, Month}
+
+func ParseUnit(s string) Unit {
+	u := Unit(s)
+	if slices.Contains(Units, u) {
+		return u
+	}
+	return Week
+}
+
+func (u Unit) start(t time.Time) time.Time {
+	switch u {
+	case Week:
+		// counts days since Monday. Go's Sunday is 0
+		return t.AddDate(0, 0, -((int(t.Weekday()) + 6) % 7))
+	case Month:
+		return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+	}
+	return t
+}
+
+type Bucket struct {
+	Start, End time.Time
+	DayTotals
+}
+
+func Buckets(days []IGDailyStats, start, end time.Time, unit Unit) []Bucket {
+	var buckets []Bucket
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		if len(buckets) == 0 || !unit.start(d).Equal(unit.start(buckets[len(buckets)-1].Start)) {
+			buckets = append(buckets, Bucket{Start: d})
+		}
+		buckets[len(buckets)-1].End = d
+	}
+
+	i := 0
+	for _, d := range days {
+		if !between(d.Date, start, end) {
+			continue
+		}
+		for buckets[i].End.Before(d.Date) {
+			i++
+		}
+		buckets[i].add(d)
+	}
+	return buckets
+}
+
+func between(date, start, end time.Time) bool {
+	return !date.Before(start) && !date.After(end)
+}
+
+func FollowersAt(days []IGDailyStats, end time.Time) *int {
+	var followers *int
+	for _, p := range followerPoints(days) {
+		if !p.Date.After(end) {
+			followers = &p.Followers
+		}
+	}
+	return followers
+}
+
 func (m *IGDailyStatsModel) Save(ctx context.Context, s IGDailyStats) error {
 	query := `
 		INSERT INTO ig_daily_stats (date, followers, new_followers, views, interactions)
@@ -39,7 +105,6 @@ func (m *IGDailyStatsModel) Save(ctx context.Context, s IGDailyStats) error {
 	return err
 }
 
-// All is every day we have, oldest first.
 func (m *IGDailyStatsModel) All(ctx context.Context) ([]IGDailyStats, error) {
 	rows, err := m.DB.Query(ctx, `
 		SELECT date, followers, new_followers, views, interactions
@@ -51,21 +116,16 @@ func (m *IGDailyStatsModel) All(ctx context.Context) ([]IGDailyStats, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[IGDailyStats])
 }
 
-// DayTotals adds up a stretch of days. Counts Meta didn't have add nothing.
 type DayTotals struct {
 	Days                              int // days we have views for
 	FollowerDays                      int // days we have NewFollowers for
 	NewFollowers, Views, Interactions int
 }
 
-// NetFollowers is the change in followers over the days that have one. Follower
-// history is shorter than the rest, so it can cover only part of the period.
 func (t DayTotals) NetFollowers() (n int, ok bool) {
 	return t.NewFollowers, t.FollowerDays > 0
 }
 
-// EngagementRate is interactions / views, the account-wide version of
-// IGPost.EngagementRate.
 func (t DayTotals) EngagementRate() (rate float64, ok bool) {
 	if t.Views == 0 {
 		return 0, false
@@ -90,58 +150,6 @@ func orZero(n *int) int {
 		return 0
 	}
 	return *n
-}
-
-// A Period is a stretch of days, next to the same number of days just before
-// it. Start and End are both included.
-type Period struct {
-	Start, End time.Time
-	Followers  *int // at the end of the period
-	This       DayTotals
-	Previous   DayTotals
-
-	// FollowersSince is the first day with a follower change, zero if none
-	FollowersSince time.Time
-}
-
-// Length is how many days the period covers.
-func (p Period) Length() int {
-	return int(p.End.Sub(p.Start).Hours()/24) + 1
-}
-
-// Comparable is false until we have as many days for the previous period as
-// for this one, since a partial total would look like a big drop.
-func (p Period) Comparable() bool {
-	return p.This.Days > 0 && p.Previous.Days == p.This.Days
-}
-
-// Summarize totals days for the period. days are oldest first.
-func Summarize(days []IGDailyStats, start, end time.Time) Period {
-	p := Period{Start: start, End: end}
-	previousStart := start.AddDate(0, 0, -p.Length())
-
-	for _, d := range days {
-		if d.NewFollowers != nil && p.FollowersSince.IsZero() {
-			p.FollowersSince = d.Date
-		}
-		switch {
-		case between(d.Date, start, end):
-			p.This.add(d)
-		case between(d.Date, previousStart, start):
-			p.Previous.add(d)
-		}
-	}
-
-	for _, point := range followerPoints(days) {
-		if !point.Date.After(end) {
-			p.Followers = &point.Followers
-		}
-	}
-	return p
-}
-
-func between(date, start, end time.Time) bool {
-	return !date.Before(start) && !date.After(end)
 }
 
 // A FollowerPoint is the follower count at the end of a day.

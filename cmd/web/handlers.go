@@ -41,19 +41,26 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 			end = days[len(days)-1].Date
 		}
 	}
+
+	if len(days) > 0 && end.After(days[len(days)-1].Date) {
+		end = days[len(days)-1].Date
+	}
+
 	start, err := time.Parse(time.DateOnly, query.Get("start"))
 	if err != nil || start.After(end) {
 		start = end.AddDate(0, 0, -29)
 	}
 
-	period := models.Summarize(days, start, end)
+	unit := models.ParseUnit(query.Get("unit"))
+	buckets := models.Buckets(days, start, end, unit)
+	followers := models.FollowersAt(days, end)
 
 	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunStats)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
 	}
-	app.render(w, r, http.StatusOK, views.Home(account.Username, period, syncedAt))
+	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, start, end, unit, buckets, syncedAt))
 }
 
 func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
