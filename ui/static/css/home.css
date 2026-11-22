@@ -25,6 +25,9 @@ h1 {
 	color: var(--muted);
 	font-size: 0.85rem;
 }
+.export {
+	margin-left: auto;
+}
 
 /* One card per metric, wide enough for a line over the period */
 .charts {

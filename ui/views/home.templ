@@ -29,8 +29,9 @@ templ Home(username string, followers *int, start, end time.Time, unit models.Un
 					}
 				</select>
 			</label>
-			<button type="submit">Apply</button>
 			<p class="data-start">Data goes back to Aug 10, 2026.</p>
+			<button type="submit" class="secondary export" formaction="/account-stats.csv">Export CSV</button>
+			<button type="submit">Apply</button>
 		</form>
 		<div class="charts">
 			for _, c := range homeCharts(buckets, unit) {

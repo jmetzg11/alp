@@ -10,7 +10,9 @@ func (app *application) routes() http.Handler {
 	// Every route on protected needs a login
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /{$}", app.home)
+	protected.HandleFunc("GET /account-stats.csv", app.homeCSV)
 	protected.HandleFunc("GET /analysis", app.analysis)
+	protected.HandleFunc("GET /analysis.csv", app.analysisCSV)
 	protected.HandleFunc("GET /logs", app.logs)
 	protected.HandleFunc("GET /docs", app.docs)
 	protected.HandleFunc("GET /docs/sync", app.docsSync)

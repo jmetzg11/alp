@@ -9,7 +9,12 @@
 .dates {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: flex-end;
 	gap: var(--space);
+}
+.export,
+.apply {
+	margin-left: auto;
 }
 /* The search box with the category toggles beside it */
 .picker {

@@ -3,6 +3,8 @@ package models
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -123,15 +125,37 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 	return newPosts, nil
 }
 
-// A RangeFilter picks the posts for the Analysis page.
-type RangeFilter struct {
-	From, To  time.Time // To is exclusive
-	Usernames []string  // collab partners; empty means everyone
+type AnalysisFilter struct {
+	Start, End time.Time // days in UTC, End included
+	Kinds      []string  // PostKinds to keep
+	Usernames  []string  // collab partners; empty means everyone
+}
+
+func ParseAnalysisFilter(query url.Values) AnalysisFilter {
+	f := AnalysisFilter{
+		Kinds:     query["kind"],
+		Usernames: query["username"],
+	}
+
+	var err error
+	f.End, err = time.Parse(time.DateOnly, query.Get("end"))
+	if err != nil {
+		f.End = time.Now().UTC().Truncate(24 * time.Hour)
+	}
+	f.Start, err = time.Parse(time.DateOnly, query.Get("start"))
+	if err != nil {
+		f.Start = f.End.AddDate(0, 0, -30)
+	}
+
+	if !query.Has("start") {
+		f.Kinds = []string{string(KindSolo), string(KindStarted), string(KindInvited)}
+	}
+	return f
 }
 
 // Range is every post in the filter, newest first, with each post's collabs.
-func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error) {
-	args := []any{f.From, f.To}
+func (m *IGPostModel) Range(ctx context.Context, f AnalysisFilter, igUserID string) ([]IGPost, error) {
+	args := []any{f.Start, f.End.AddDate(0, 0, 1)} // through the end of the end day
 	where := `posted_at >= $1 AND posted_at < $2`
 
 	if len(f.Usernames) > 0 {
@@ -145,7 +169,13 @@ func (m *IGPostModel) Range(ctx context.Context, f RangeFilter) ([]IGPost, error
 	}
 
 	err = m.addCollabs(ctx, posts)
-	return posts, err
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(posts, func(p IGPost) bool {
+		return !slices.Contains(f.Kinds, string(p.Kind(igUserID)))
+	}), nil
 }
 
 // Partners lists everyone we've collabed with, either way.

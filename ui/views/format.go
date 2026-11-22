@@ -73,8 +73,6 @@ func postDate(t time.Time, withYear bool) string {
 	return t.Format("Jan 2")
 }
 
-// spansYears is true when the posts aren't all from one year. They're newest
-// first, so the ends are enough.
 func spansYears(posts []models.IGPost) bool {
 	return len(posts) > 0 && posts[0].PostedAt.Year() != posts[len(posts)-1].PostedAt.Year()
 }

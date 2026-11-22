@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,34 +34,53 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	query := r.URL.Query()
-	end, err := time.Parse(time.DateOnly, query.Get("end"))
-	if err != nil {
-		end = time.Now().UTC().Truncate(24 * time.Hour)
-		if len(days) > 0 {
-			end = days[len(days)-1].Date
-		}
-	}
-
-	if len(days) > 0 && end.After(days[len(days)-1].Date) {
-		end = days[len(days)-1].Date
-	}
-
-	start, err := time.Parse(time.DateOnly, query.Get("start"))
-	if err != nil || start.After(end) {
-		start = end.AddDate(0, 0, -29)
-	}
-
-	unit := models.ParseUnit(query.Get("unit"))
-	buckets := models.Buckets(days, start, end, unit)
-	followers := models.FollowersAt(days, end)
+	f := models.ParseHomeFilter(r.URL.Query(), days)
+	buckets := models.Buckets(days, f.Start, f.End, f.Unit)
+	followers := models.FollowersAt(days, f.End)
 
 	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunStats)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
 	}
-	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, start, end, unit, buckets, syncedAt))
+	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, f.Start, f.End, f.Unit, buckets, syncedAt))
+}
+
+func (app *application) homeCSV(w http.ResponseWriter, r *http.Request) {
+	days, err := app.igDailyStats.All(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	f := models.ParseHomeFilter(r.URL.Query(), days)
+
+	rows := [][]string{
+		{"Start", "End", "Net followers", "Views", "Engagement", "Engagement rate"},
+	}
+	for _, b := range models.Buckets(days, f.Start, f.End, f.Unit) {
+		views, engagement := "", ""
+		if b.Days > 0 {
+			views = strconv.Itoa(b.Views)
+			engagement = strconv.Itoa(b.Interactions)
+		}
+		rows = append(rows, []string{
+			b.Start.Format(time.DateOnly),
+			b.End.Format(time.DateOnly),
+			csvNet(b.NetFollowers()),
+			views,
+			engagement,
+			csvRate(b.EngagementRate()),
+		})
+	}
+	app.writeCSV(w, r, "account-stats", rows)
+}
+
+func csvNet(n int, ok bool) string {
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(n)
 }
 
 func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
@@ -74,23 +94,7 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	query := r.URL.Query()
-
-	// Dates are days in UTC. A bad or missing date falls back to the default.
-	end, err := time.Parse(time.DateOnly, query.Get("end"))
-	if err != nil {
-		end = time.Now().UTC().Truncate(24 * time.Hour)
-	}
-	start, err := time.Parse(time.DateOnly, query.Get("start"))
-	if err != nil {
-		start = end.AddDate(0, 0, -30)
-	}
-	usernames := query["username"]
-
-	kinds := query["kind"]
-	if !query.Has("start") {
-		kinds = []string{string(models.KindSolo), string(models.KindStarted), string(models.KindInvited)}
-	}
+	f := models.ParseAnalysisFilter(r.URL.Query())
 
 	partners, err := app.igPosts.Partners(r.Context())
 	if err != nil {
@@ -104,19 +108,11 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	posts, err := app.igPosts.Range(r.Context(), models.RangeFilter{
-		From:      start,
-		To:        end.AddDate(0, 0, 1), // through the end of the end day
-		Usernames: usernames,
-	})
+	posts, err := app.igPosts.Range(r.Context(), f, account.IGUserID)
 	if err != nil {
 		app.serverError(w, r, err)
 		return
 	}
-
-	posts = slices.DeleteFunc(posts, func(p models.IGPost) bool {
-		return !slices.Contains(kinds, string(p.Kind(account.IGUserID)))
-	})
 
 	syncedAt, err := app.syncRuns.LastSuccess(r.Context(), models.SyncRunPosts)
 	if err != nil {
@@ -125,15 +121,82 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app.render(w, r, http.StatusOK, views.Analysis(
-		start.Format(time.DateOnly),
-		end.Format(time.DateOnly),
-		kinds,
-		usernames,
+		f.Start.Format(time.DateOnly),
+		f.End.Format(time.DateOnly),
+		f.Kinds,
+		f.Usernames,
 		partners,
 		categories,
 		posts,
 		syncedAt,
 	))
+}
+
+func (app *application) analysisCSV(w http.ResponseWriter, r *http.Request) {
+	account, err := app.account(r)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	posts, err := app.igPosts.Range(r.Context(), models.ParseAnalysisFilter(r.URL.Query()), account.IGUserID)
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+
+	rows := [][]string{
+		{"Date", "Posted by", "Kind", "Partners",
+			"Likes", "Comments", "Views", "Saves", "Shares", "Reposts",
+			"Engagement", "Engagement rate", "Link", "Caption"},
+	}
+	for _, p := range posts {
+		rows = append(rows, []string{
+			p.PostedAt.Format(time.DateOnly),
+			p.Username,
+			kindNames[p.Kind(account.IGUserID)],
+			partnerNames(p),
+			csvCount(p.Likes),
+			csvCount(p.Comments),
+			csvCount(p.Views),
+			csvCount(p.Saves),
+			csvCount(p.Shares),
+			csvCount(p.Reposts),
+			strconv.Itoa(p.Engagement()),
+			csvRate(p.EngagementRate()),
+			p.Permalink,
+			p.Caption,
+		})
+	}
+	app.writeCSV(w, r, "analysis", rows)
+}
+
+var kindNames = map[models.PostKind]string{
+	models.KindSolo:    "No collab",
+	models.KindStarted: "Collab I started",
+	models.KindInvited: "Collab I was invited to",
+}
+
+func partnerNames(p models.IGPost) string {
+	names := make([]string, len(p.Collabs))
+	for i, c := range p.Collabs {
+		names[i] = c.Username
+	}
+	return strings.Join(names, ", ")
+}
+
+func csvCount(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+func csvRate(rate float64, ok bool) string {
+	if !ok {
+		return ""
+	}
+	return strconv.FormatFloat(rate*100, 'f', 2, 64) + "%"
 }
 
 func (app *application) logs(w http.ResponseWriter, r *http.Request) {

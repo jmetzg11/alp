@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/csv"
 	"net/http"
 	"strconv"
+	"time"
 
 	"alp.jmetzg11/internal/models"
 	"github.com/a-h/templ"
@@ -61,4 +63,15 @@ func (app *application) render(w http.ResponseWriter, r *http.Request, status in
 
 	w.WriteHeader(status)
 	buf.WriteTo(w)
+}
+
+func (app *application) writeCSV(w http.ResponseWriter, r *http.Request, name string, rows [][]string) {
+	filename := name + "-" + time.Now().Format(time.DateOnly) + ".csv"
+	w.Header().Set("Content-Type", "text/csv")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+
+	err := csv.NewWriter(w).WriteAll(rows)
+	if err != nil {
+		app.logger.Error(err.Error(), "uri", r.URL.RequestURI())
+	}
 }

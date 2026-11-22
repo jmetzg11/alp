@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"time"
 
@@ -37,6 +38,33 @@ func ParseUnit(s string) Unit {
 		return u
 	}
 	return Week
+}
+
+type HomeFilter struct {
+	Start, End time.Time // days in UTC, End included
+	Unit       Unit
+}
+
+func ParseHomeFilter(query url.Values, days []IGDailyStats) HomeFilter {
+	f := HomeFilter{Unit: ParseUnit(query.Get("unit"))}
+
+	var err error
+	f.End, err = time.Parse(time.DateOnly, query.Get("end"))
+	if err != nil {
+		f.End = time.Now().UTC().Truncate(24 * time.Hour)
+		if len(days) > 0 {
+			f.End = days[len(days)-1].Date
+		}
+	}
+	if len(days) > 0 && f.End.After(days[len(days)-1].Date) {
+		f.End = days[len(days)-1].Date
+	}
+
+	f.Start, err = time.Parse(time.DateOnly, query.Get("start"))
+	if err != nil || f.Start.After(f.End) {
+		f.Start = f.End.AddDate(0, 0, -29)
+	}
+	return f
 }
 
 func (u Unit) start(t time.Time) time.Time {
