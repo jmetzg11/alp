@@ -40,13 +40,6 @@ func fetchDays(ctx workflow.Context, in DailyStatsInput, run *models.SyncRun) er
 	yesterday := meta.Yesterday(workflow.Now(ctx))
 
 	for i := range in.Days {
-		if i > 0 {
-			err := workflow.Sleep(ctx, pause)
-			if err != nil {
-				return err
-			}
-		}
-
 		date := yesterday.AddDate(0, 0, -i).Format(time.DateOnly)
 		err := workflow.ExecuteActivity(ctx, s.FetchDay, in.AccountID, date, i == 0).Get(ctx, nil)
 		if err != nil {

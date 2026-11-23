@@ -107,11 +107,6 @@ func fetchPartners(ctx workflow.Context, in *PartnerViewsInput) error {
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return workflow.NewContinueAsNewError(ctx, PartnerViews, *in)
 		}
-
-		err = workflow.Sleep(ctx, pause)
-		if err != nil {
-			return err
-		}
 	}
 	return nil
 }

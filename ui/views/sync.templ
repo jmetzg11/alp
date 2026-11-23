@@ -20,7 +20,7 @@ templ SyncPage(flash string) {
 	@Layout("Sync", "sync.css") {
 		@Nav("sync")
 		if flash != "" {
-			<p class="flash">{ flash }</p>
+			<p class="flash fades">{ flash }</p>
 		}
 		@startSyncForm()
 		<div hx-get="/sync/runs" hx-trigger="load, every 5s"></div>

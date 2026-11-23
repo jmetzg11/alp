@@ -111,3 +111,17 @@
 		opacity: 0.25;
 	}
 }
+
+/* The flash only says a sync started, and the run shows in the table */
+.flash.fades {
+	overflow: hidden;
+	animation: fade-out 0.4s ease 5s forwards;
+}
+@keyframes fade-out {
+	to {
+		opacity: 0;
+		height: 0;
+		margin: 0;
+		padding: 0;
+	}
+}

@@ -84,11 +84,6 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return workflow.NewContinueAsNewError(ctx, Sync, *in)
 		}
-
-		err = workflow.Sleep(ctx, pause)
-		if err != nil {
-			return err
-		}
 	}
 }
 

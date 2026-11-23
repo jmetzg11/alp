@@ -16,8 +16,6 @@ import (
 
 const TaskQueue = "igsync"
 
-const pause = time.Minute
-
 const rateLimitWait = time.Hour
 
 // Syncer's exported methods are the Temporal activities. The page fetches do
