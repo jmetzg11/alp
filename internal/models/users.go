@@ -2,7 +2,7 @@ package models
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"time"
@@ -69,7 +69,7 @@ func (m *UserModel) Authenticate(email, password string) (User, error) {
 			} `json:"app_metadata"`
 		} `json:"user"`
 	}
-	err = json.NewDecoder(resp.Body).Decode(&data)
+	err = json.UnmarshalRead(resp.Body, &data)
 	if err != nil {
 		return User{}, err
 	}

@@ -1,6 +1,6 @@
 module alp.jmetzg11
 
-go 1.26.1
+go 1.27.3
 
 tool (
 	github.com/a-h/templ/cmd/templ

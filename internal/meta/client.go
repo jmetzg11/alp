@@ -4,7 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -102,7 +102,7 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 				Code    int    `json:"code"`
 			} `json:"error"`
 		}
-		json.NewDecoder(resp.Body).Decode(&e)
+		json.UnmarshalRead(resp.Body, &e)
 		switch e.Error.Code {
 		case 190:
 			return usagePct, ErrInvalidToken
@@ -112,7 +112,7 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 		return usagePct, fmt.Errorf("meta: GET %s: %s: %s (code %d)", path, resp.Status, e.Error.Message, e.Error.Code)
 	}
 
-	return usagePct, json.NewDecoder(resp.Body).Decode(dst)
+	return usagePct, json.UnmarshalRead(resp.Body, dst)
 }
 
 // logUsage logs Meta's X-Business-Use-Case-Usage header: the percent of each
