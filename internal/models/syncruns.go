@@ -34,6 +34,14 @@ type SyncRun struct {
 	Error        string // empty when the run worked
 }
 
+type SyncRunModelInterface interface {
+	Start(ctx context.Context, r SyncRun) (int64, error)
+	Update(ctx context.Context, r SyncRun) error
+	Crashed(ctx context.Context, id int64, reason string) error
+	Recent(ctx context.Context) ([]SyncRun, error)
+	LastSuccess(ctx context.Context, kind string) (*time.Time, error)
+}
+
 type SyncRunModel struct {
 	DB *pgxpool.Pool
 }

@@ -1,4 +1,4 @@
-.PHONY: run down check deploy schedules migrate-up migrate-down migrate-status migration
+.PHONY: run down test-db test cover check deploy schedules migrate-up migrate-down migrate-status migration
 
 # Export every variable in .env into the shell for the rest of the recipe line
 ENV := set -a; . ./.env; set +a;
@@ -30,12 +30,33 @@ migration:
 down:
 	@pkill -f '[t]mp/web' || true
 
+# Throwaway Postgres for the model tests, on port 5433 so it can't be mistaken
+# for a real database. tmpfs keeps it in memory: nothing survives a restart
+TEST_DATABASE_URL := postgres://postgres:test@localhost:5433/postgres?sslmode=disable
+
+test-db:
+	@docker start alp-test-db >/dev/null 2>&1 || \
+		docker run -d --name alp-test-db -p 5433:5432 -e POSTGRES_PASSWORD=test \
+		--tmpfs /var/lib/postgresql/data postgres:17-alpine >/dev/null
+	@until docker exec alp-test-db pg_isready -h localhost -U postgres >/dev/null 2>&1; do sleep 0.2; done
+
+test: test-db
+	go tool templ generate
+	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test ./...
+
+# Opens a page per file: covered lines green, never-run lines red
+cover: test-db
+	go tool templ generate
+	@mkdir -p tmp
+	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -coverprofile=tmp/cover.out ./...
+	go tool cover -html=tmp/cover.out
+
 # Everything that should pass before a commit
-check:
+check: test-db
 	go tool templ generate
 	go fmt ./...
 	go vet ./...
-	go test ./...
+	TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test ./...
 
 # --ha=false: a new process group starts with one machine, not two
 deploy: check

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
@@ -19,16 +20,31 @@ import (
 type application struct {
 	logger         *slog.Logger
 	db             *pgxpool.Pool
-	users          *models.UserModel
-	companies      *models.CompanyModel
-	accounts       *models.AccountModel
-	igPosts        *models.IGPostModel
-	igDailyStats   *models.IGDailyStatsModel
-	categories     *models.CategoryModel
-	syncRuns       *models.SyncRunModel
-	temporal       *igsync.Client
-	meta           *meta.Client
+	users          models.UserModelInterface
+	companies      models.CompanyModelInterface
+	accounts       models.AccountModelInterface
+	igPosts        models.IGPostModelInterface
+	igDailyStats   models.IGDailyStatsModelInterface
+	categories     models.CategoryModelInterface
+	syncRuns       models.SyncRunModelInterface
+	temporal       syncClient
+	meta           metaLogin
 	sessionManager *scs.SessionManager
+}
+
+// syncClient is the *igsync.Client calls the sync page makes.
+type syncClient interface {
+	Start(ctx context.Context, accountID int64, sync string, days int) error
+	RecentRuns(ctx context.Context) ([]models.SyncRun, map[int64]igsync.RunState, error)
+}
+
+// metaLogin is the *meta.Client calls connecting an account makes.
+type metaLogin interface {
+	LoginURL(state string) string
+	ExchangeCode(code string) (string, error)
+	LongLivedToken(token string) (string, error)
+	Me(token string) (string, error)
+	Pages(token string) ([]meta.Page, error)
 }
 
 func main() {

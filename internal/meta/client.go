@@ -37,6 +37,7 @@ type Client struct {
 	appSecret   string
 	configID    string
 	redirectURL string
+	baseURL     string // graphURL, or a fake server in tests
 	http        *http.Client
 }
 
@@ -46,7 +47,8 @@ func New(appID, appSecret, configID, redirectURL string) *Client {
 		appSecret:   appSecret,
 		configID:    configID,
 		redirectURL: redirectURL,
-		http:        &http.Client{Timeout: 45 * time.Second},
+		baseURL:     graphURL,
+		http:       &http.Client{Timeout: 45 * time.Second},
 	}
 }
 
@@ -76,7 +78,7 @@ func (c *Client) getUsage(path string, params url.Values, token string, dst any)
 		params.Set("appsecret_proof", c.proof(token))
 	}
 
-	resp, err := c.http.Get(graphURL + "/" + path + "?" + params.Encode())
+	resp, err := c.http.Get(c.baseURL + "/" + path + "?" + params.Encode())
 	if err != nil {
 		// The *url.Error holds the full URL, which has the token or app
 		// secret in it. Unwrap it so secrets never end up in the logs.

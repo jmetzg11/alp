@@ -1,0 +1,158 @@
+package views
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"alp.jmetzg11/internal/models"
+)
+
+func TestSyncName(t *testing.T) {
+	tests := []struct {
+		run  models.SyncRun
+		want string
+	}{
+		{models.SyncRun{Kind: models.SyncRunPosts, LookbackDays: 7}, "Own, 7 days"},
+		{models.SyncRun{Kind: models.SyncRunPosts, Collabs: true, LookbackDays: 1}, "Collabs, 1 day"},
+		{models.SyncRun{Kind: models.SyncRunViews, LookbackDays: 30}, "Partner views, 30 days"},
+		{models.SyncRun{Kind: models.SyncRunStats, LookbackDays: 3}, "Daily stats, 3 days"},
+	}
+
+	for _, tt := range tests {
+		if got := syncName(tt.run); got != tt.want {
+			t.Errorf("syncName(%+v) = %q, want %q", tt.run, got, tt.want)
+		}
+	}
+}
+
+func TestRunColumns(t *testing.T) {
+	if startedBy(models.SyncRun{Custom: true}) != "Custom" || startedBy(models.SyncRun{}) != "Schedule" {
+		t.Error("startedBy mixed up Custom and Schedule")
+	}
+	if progress(models.SyncRun{}) != "starting" || progress(models.SyncRun{Progress: "page 3"}) != "page 3" {
+		t.Error("progress should say starting until there's progress")
+	}
+	if postCount(models.SyncRun{Kind: models.SyncRunStats}, 5) != "–" || postCount(models.SyncRun{Kind: models.SyncRunPosts}, 5) != "5" {
+		t.Error("stats runs have no post counts")
+	}
+	if usage(nil) != "–" || usage(ptr(42)) != "42%" {
+		t.Errorf("usage = %q, %q", usage(nil), usage(ptr(42)))
+	}
+}
+
+func TestRunTime(t *testing.T) {
+	tests := []struct {
+		d    time.Duration
+		want string
+	}{
+		{45 * time.Second, "45s"},
+		{12*time.Minute + 30*time.Second, "12m"},
+		{3*time.Hour + 5*time.Minute, "3h 5m"},
+		{26 * time.Hour, "26h 0m"},
+	}
+
+	for _, tt := range tests {
+		if got := runTime(tt.d); got != tt.want {
+			t.Errorf("runTime(%v) = %q, want %q", tt.d, got, tt.want)
+		}
+	}
+}
+
+func TestDuration(t *testing.T) {
+	start := time.Now().Add(-2 * time.Hour)
+	end := start.Add(90 * time.Second)
+	if got := duration(models.SyncRun{StartedAt: start, FinishedAt: &end}); got != "1m" {
+		t.Errorf("finished run = %q, want 1m", got)
+	}
+	if got := duration(models.SyncRun{StartedAt: start}); got != "2h 0m so far" {
+		t.Errorf("running run = %q, want 2h 0m so far", got)
+	}
+}
+
+func TestAgo(t *testing.T) {
+	tests := []struct {
+		since time.Duration
+		want  string
+	}{
+		{10 * time.Second, "just now"},
+		{5 * time.Minute, "5m ago"},
+		{30 * time.Hour, "30h ago"},
+		{72 * time.Hour, "3d ago"},
+	}
+
+	for _, tt := range tests {
+		if got := ago(time.Now().Add(-tt.since)); got != tt.want {
+			t.Errorf("ago(-%v) = %q, want %q", tt.since, got, tt.want)
+		}
+	}
+}
+
+func TestPickedText(t *testing.T) {
+	if got := pickedText(0); got != "(none picked = everyone)" {
+		t.Errorf("got %q", got)
+	}
+	if got := pickedText(3); got != "(3 picked)" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestAllSelected(t *testing.T) {
+	if !allSelected([]string{"amy", "bob"}, []string{"bob", "cat", "amy"}) {
+		t.Error("every member picked should be selected")
+	}
+	if allSelected([]string{"amy", "bob"}, []string{"amy"}) {
+		t.Error("a missing member should not be selected")
+	}
+}
+
+func TestPartners(t *testing.T) {
+	if got := partners(models.IGPost{}); got != "—" {
+		t.Errorf("no collabs = %q, want a dash", got)
+	}
+	p := models.IGPost{Collabs: []models.IGPostCollab{{Username: "amy"}, {Username: "bob"}}}
+	if got := partners(p); got != "@amy, @bob" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCategoryURL(t *testing.T) {
+	if got := categoryURL(7, "members/remove"); got != "/categories/7/members/remove" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestHomeCharts(t *testing.T) {
+	d := func(s string) time.Time {
+		t, _ := time.Parse(time.DateOnly, s)
+		return t
+	}
+	buckets := []models.Bucket{
+		{Start: d("2026-11-02"), DayTotals: models.DayTotals{Days: 7, FollowerDays: 7, NewFollowers: 5, Views: 200, Interactions: 10}},
+		{Start: d("2026-11-09")}, // nothing synced yet
+	}
+
+	charts := homeCharts(buckets, models.Week)
+	if len(charts) != 4 {
+		t.Fatalf("got %d charts, want 4", len(charts))
+	}
+	for _, c := range charts {
+		if !slices.Equal(c.Labels, []string{"Nov 2", "Nov 9"}) {
+			t.Errorf("%s labels = %v", c.Title, c.Labels)
+		}
+		if c.Values[1] != nil {
+			t.Errorf("%s shows %v for an empty week, want a gap", c.Title, *c.Values[1])
+		}
+	}
+
+	want := map[string]float64{"Net followers": 5, "Views": 200, "Engagement": 10, "Engagement rate": 5}
+	for _, c := range charts {
+		if c.Values[0] == nil || *c.Values[0] != want[c.Title] {
+			t.Errorf("%s = %v, want %v", c.Title, c.Values[0], want[c.Title])
+		}
+	}
+
+	if got := bucketLabel(buckets[0], models.Month); got != "Nov" {
+		t.Errorf("month label = %q, want Nov", got)
+	}
+}

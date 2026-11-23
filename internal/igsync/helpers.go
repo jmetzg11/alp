@@ -21,11 +21,22 @@ const rateLimitWait = time.Hour
 // Syncer's exported methods are the Temporal activities. The page fetches do
 // one page per call.
 type Syncer struct {
-	Meta     *meta.Client
-	Posts    *models.IGPostModel
-	Accounts *models.AccountModel
-	Runs     *models.SyncRunModel
-	Stats    *models.IGDailyStatsModel
+	Meta     MetaAPI
+	Posts    models.IGPostModelInterface
+	Accounts models.AccountModelInterface
+	Runs     models.SyncRunModelInterface
+	Stats    models.IGDailyStatsModelInterface
+}
+
+// MetaAPI is the *meta.Client calls the activities make.
+type MetaAPI interface {
+	Media(igUserID, token, after string) (meta.MediaPage, error)
+	CollaborativeMedia(igUserID, token, after string) (meta.MediaPage, error)
+	DiscoveryMedia(igUserID, username, token, after string) (meta.MediaPage, error)
+	MediaInsights(mediaID, token string) (views, saves *int, err error)
+	DayTotals(igUserID, token string, day time.Time) (views, interactions *int, err error)
+	NewFollowers(igUserID, token string, day time.Time) (*int, error)
+	FollowersCount(igUserID, token string) (int, error)
 }
 
 // PageResult is what a fetch did, and it's what the Temporal UI shows for the

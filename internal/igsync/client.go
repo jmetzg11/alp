@@ -17,7 +17,7 @@ import (
 // Temporal says.
 type Client struct {
 	Temporal client.Client
-	Runs     *models.SyncRunModel
+	Runs     models.SyncRunModelInterface
 }
 
 // The syncs the sync page can start.

@@ -19,13 +19,8 @@ func ping(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
-	account, err := app.account(r)
-	if err != nil {
-		if errors.Is(err, models.ErrNoRecord) {
-			http.Redirect(w, r, "/settings", http.StatusSeeOther)
-		} else {
-			app.serverError(w, r, err)
-		}
+	account, ok := app.requireAccount(w, r)
+	if !ok {
 		return
 	}
 
@@ -85,13 +80,8 @@ func csvNet(n int, ok bool) string {
 }
 
 func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
-	account, err := app.account(r)
-	if err != nil {
-		if errors.Is(err, models.ErrNoRecord) {
-			http.Redirect(w, r, "/settings", http.StatusSeeOther)
-		} else {
-			app.serverError(w, r, err)
-		}
+	account, ok := app.requireAccount(w, r)
+	if !ok {
 		return
 	}
 
@@ -134,9 +124,8 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) analysisCSV(w http.ResponseWriter, r *http.Request) {
-	account, err := app.account(r)
-	if err != nil {
-		app.serverError(w, r, err)
+	account, ok := app.requireAccount(w, r)
+	if !ok {
 		return
 	}
 
@@ -224,9 +213,8 @@ func (app *application) syncRunsTable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) syncPost(w http.ResponseWriter, r *http.Request) {
-	account, err := app.account(r)
-	if err != nil {
-		app.serverError(w, r, err)
+	account, ok := app.requireAccount(w, r)
+	if !ok {
 		return
 	}
 

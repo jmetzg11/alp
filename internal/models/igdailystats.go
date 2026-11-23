@@ -18,6 +18,11 @@ type IGDailyStats struct {
 	Interactions *int
 }
 
+type IGDailyStatsModelInterface interface {
+	Save(ctx context.Context, s IGDailyStats) error
+	All(ctx context.Context) ([]IGDailyStats, error)
+}
+
 type IGDailyStatsModel struct {
 	DB *pgxpool.Pool
 }

@@ -8,6 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type CompanyModelInterface interface {
+	ForUser(ctx context.Context, userID string) (int64, error)
+}
+
 type CompanyModel struct {
 	DB *pgxpool.Pool
 }

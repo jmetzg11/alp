@@ -17,6 +17,13 @@ type Account struct {
 	AccessToken string
 }
 
+type AccountModelInterface interface {
+	Connect(ctx context.Context, companyID int64, fbUserID, pageID, igUserID, username, token string) error
+	ForCompany(ctx context.Context, companyID int64) ([]Account, error)
+	All(ctx context.Context) ([]Account, error)
+	Get(ctx context.Context, id int64) (Account, error)
+}
+
 type AccountModel struct {
 	DB *pgxpool.Pool
 }

@@ -55,6 +55,14 @@ type IGPostCollab struct {
 	InviteStatus  InviteStatus // empty when they invited us
 }
 
+type IGPostModelInterface interface {
+	Save(ctx context.Context, posts []IGPost) (newPosts int, err error)
+	Range(ctx context.Context, f AnalysisFilter, igUserID string) ([]IGPost, error)
+	Partners(ctx context.Context) ([]string, error)
+	ReelPartners(ctx context.Context, since time.Time) ([]PartnerReels, error)
+	SaveViews(ctx context.Context, mediaIDs []string, views []int) (int, error)
+}
+
 type IGPostModel struct {
 	DB *pgxpool.Pool
 }

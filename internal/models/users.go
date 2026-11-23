@@ -17,6 +17,10 @@ type User struct {
 	Role  string // "admin" or ""
 }
 
+type UserModelInterface interface {
+	Authenticate(email, password string) (User, error)
+}
+
 type UserModel struct {
 	url  string
 	key  string

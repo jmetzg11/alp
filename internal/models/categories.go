@@ -16,6 +16,16 @@ type Category struct {
 	Members []string // usernames, sorted
 }
 
+type CategoryModelInterface interface {
+	All(ctx context.Context) ([]Category, error)
+	Insert(ctx context.Context, name string) error
+	Rename(ctx context.Context, id int64, name string) error
+	Delete(ctx context.Context, id int64) error
+	AddMember(ctx context.Context, id int64, username string) error
+	RemoveMember(ctx context.Context, id int64, username string) error
+	Usernames(ctx context.Context, ids []int64) ([]string, error)
+}
+
 type CategoryModel struct {
 	DB *pgxpool.Pool
 }

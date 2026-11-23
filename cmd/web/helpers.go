@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -33,6 +34,22 @@ func (app *application) account(r *http.Request) (models.Account, error) {
 		return models.Account{}, models.ErrNoRecord
 	}
 	return accounts[0], nil
+}
+
+// requireAccount is account for the handlers that need one. With none
+// connected yet it sends the user to Settings. When ok is false the response
+// is already written.
+func (app *application) requireAccount(w http.ResponseWriter, r *http.Request) (account models.Account, ok bool) {
+	account, err := app.account(r)
+	if errors.Is(err, models.ErrNoRecord) {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return models.Account{}, false
+	}
+	if err != nil {
+		app.serverError(w, r, err)
+		return models.Account{}, false
+	}
+	return account, true
 }
 
 // flashSettings sends the user back to Settings with a one-time message.
