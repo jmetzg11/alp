@@ -270,8 +270,8 @@ func TestReelPartners(t *testing.T) {
 	_, err := m.Save(ctx, []IGPost{
 		{IGMediaID: "b1", Username: "bob", Permalink: "https://www.instagram.com/reel/b1/", PostedAt: date("2026-11-05")},
 		{IGMediaID: "b2", Username: "bob", Permalink: "https://www.instagram.com/reel/b2/", PostedAt: date("2026-11-01")},
-		{IGMediaID: "b3", Username: "bob", Permalink: "https://www.instagram.com/p/b3/", PostedAt: date("2026-10-20")}, // not a reel
-		{IGMediaID: "c1", Username: "cat", Permalink: "https://www.instagram.com/reel/c1/", PostedAt: date("2026-10-01")}, // too old
+		{IGMediaID: "b3", Username: "bob", Permalink: "https://www.instagram.com/p/b3/", PostedAt: date("2026-10-20")},                         // not a reel
+		{IGMediaID: "c1", Username: "cat", Permalink: "https://www.instagram.com/reel/c1/", PostedAt: date("2026-10-01")},                      // too old
 		{IGMediaID: "m1", IGUserID: "me", Username: "alppouch", Permalink: "https://www.instagram.com/reel/m1/", PostedAt: date("2026-11-02")}, // ours
 	})
 	if err != nil {

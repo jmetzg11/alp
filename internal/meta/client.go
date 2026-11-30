@@ -48,7 +48,7 @@ func New(appID, appSecret, configID, redirectURL string) *Client {
 		configID:    configID,
 		redirectURL: redirectURL,
 		baseURL:     graphURL,
-		http:       &http.Client{Timeout: 45 * time.Second},
+		http:        &http.Client{Timeout: 45 * time.Second},
 	}
 }
 

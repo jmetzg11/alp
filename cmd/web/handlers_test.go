@@ -522,7 +522,7 @@ func TestFacebookConnect(t *testing.T) {
 	env.accounts.Accounts = nil
 	env.meta.pages = []meta.Page{
 		page("p1", "page-token-1", "ig2", "alpshop"),
-		page("p2", "page-token-2", "", ""),                       // no Instagram linked
+		page("p2", "page-token-2", "", ""),                        // no Instagram linked
 		page("p3", "page-token-3", mocks.TakenIGUserID, "theirs"), // another company's
 	}
 
