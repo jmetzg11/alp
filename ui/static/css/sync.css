@@ -34,7 +34,7 @@
 }
 .sync-choice:has(input:checked) {
 	border-color: var(--accent);
-	background: #e7f0ff;
+	background: var(--accent-soft);
 }
 .sync-choice .hint {
 	display: block;
@@ -89,7 +89,7 @@
 	color: #b42318;
 }
 .runs tr.running td {
-	background: #e7f0ff;
+	background: var(--accent-soft);
 }
 .runs .progress::before {
 	content: "";

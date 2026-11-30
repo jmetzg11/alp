@@ -39,7 +39,7 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 		return
 	}
-	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, f.Start, f.End, f.Unit, buckets, syncedAt))
+	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, f.Start, f.End, f.Unit, f.ActivePeriods, buckets, syncedAt))
 }
 
 func (app *application) homeCSV(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +114,7 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Analysis(
 		f.Start.Format(time.DateOnly),
 		f.End.Format(time.DateOnly),
+		f.ActivePeriods,
 		f.Kinds,
 		f.Usernames,
 		partners,

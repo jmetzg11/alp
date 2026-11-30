@@ -2,6 +2,7 @@ package models
 
 import (
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 )
@@ -43,6 +44,8 @@ func TestParseHomeFilter(t *testing.T) {
 		{"start after end is reset", "start=2026-11-09&end=2026-11-05", days, date("2026-10-07"), date("2026-11-05"), Week},
 		{"bad dates fall back", "start=nope&end=nope", days, date("2026-10-12"), date("2026-11-10"), Week},
 		{"no data ends today", "", nil, today.AddDate(0, 0, -29), today, Week},
+		{"a period wins over the dates", "period=ytd&start=2026-11-02&end=2026-11-05", nil,
+			time.Date(today.Year(), time.January, 1, 0, 0, 0, 0, time.UTC), today, Week},
 	}
 
 	for _, tt := range tests {
@@ -53,6 +56,37 @@ func TestParseHomeFilter(t *testing.T) {
 				t.Errorf("got %s to %s by %s, want %s to %s by %s",
 					f.Start.Format(time.DateOnly), f.End.Format(time.DateOnly), f.Unit,
 					tt.wantStart.Format(time.DateOnly), tt.wantEnd.Format(time.DateOnly), tt.wantUnit)
+			}
+		})
+	}
+}
+
+// Periods on / run through the last day with data, which lags today. On the
+// 1st of a month that day is still last month's.
+func TestParseHomeFilterPeriods(t *testing.T) {
+	days := []IGDailyStats{{Date: date("2026-10-20")}, {Date: date("2026-11-30")}}
+
+	tests := []struct {
+		query       string
+		wantStart   string
+		wantPeriods []string
+	}{
+		{"period=ytd", "2026-01-01", []string{"ytd"}},
+		{"period=qtd", "2026-10-01", []string{"qtd"}},
+		{"period=mtd", "2026-11-01", []string{"mtd"}},
+		{"start=2026-11-01&end=2026-11-30", "2026-11-01", []string{"mtd"}}, // typed in, still highlighted
+		{"start=2026-11-02&end=2026-11-30", "2026-11-02", nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			query, _ := url.ParseQuery(tt.query)
+			f := ParseHomeFilter(query, days)
+			if !f.Start.Equal(date(tt.wantStart)) || !f.End.Equal(date("2026-11-30")) {
+				t.Errorf("got %s to %s, want %s to 2026-11-30", f.Start.Format(time.DateOnly), f.End.Format(time.DateOnly), tt.wantStart)
+			}
+			if !slices.Equal(f.ActivePeriods, tt.wantPeriods) {
+				t.Errorf("ActivePeriods = %v, want %v", f.ActivePeriods, tt.wantPeriods)
 			}
 		})
 	}

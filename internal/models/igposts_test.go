@@ -88,6 +88,8 @@ func TestParseAnalysisFilter(t *testing.T) {
 			date("2026-11-01"), date("2026-11-05"), []string{"solo"}, []string{"amy", "bob"}},
 		{"submitted with no boxes ticked", "start=2026-11-01&end=2026-11-05", date("2026-11-01"), date("2026-11-05"), nil, nil},
 		{"bad dates fall back", "start=nope&end=nope", today.AddDate(0, 0, -30), today, nil, nil},
+		{"a period wins over the dates", "period=mtd&start=2026-11-01&end=2026-11-05&kind=solo",
+			time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC), today, []string{"solo"}, nil},
 	}
 
 	for _, tt := range tests {
@@ -104,6 +106,11 @@ func TestParseAnalysisFilter(t *testing.T) {
 				t.Errorf("Usernames = %v, want %v", f.Usernames, tt.wantUsernames)
 			}
 		})
+	}
+
+	query, _ := url.ParseQuery("period=ytd")
+	if got := ParseAnalysisFilter(query).ActivePeriods; !slices.Contains(got, "ytd") {
+		t.Errorf("YTD's button isn't highlighted: ActivePeriods = %v", got)
 	}
 }
 

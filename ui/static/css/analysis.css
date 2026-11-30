@@ -39,7 +39,7 @@
 }
 .picker .category:has(input:checked) {
 	border-color: var(--accent);
-	background: #e7f0ff;
+	background: var(--accent-soft);
 }
 /* Collapsible list of partner checkboxes */
 .partners-box {
@@ -93,7 +93,7 @@
 }
 .kinds label:has(input:checked) {
 	border-color: var(--accent);
-	background: #e7f0ff;
+	background: var(--accent-soft);
 }
 
 /* Totals for the table, or for the checked rows */

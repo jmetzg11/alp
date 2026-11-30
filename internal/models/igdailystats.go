@@ -46,29 +46,38 @@ func ParseUnit(s string) Unit {
 }
 
 type HomeFilter struct {
-	Start, End time.Time // days in UTC, End included
-	Unit       Unit
+	Start, End    time.Time // days in UTC, End included
+	Unit          Unit
+	ActivePeriods []string // the period buttons the range matches
 }
 
 func ParseHomeFilter(query url.Values, days []IGDailyStats) HomeFilter {
 	f := HomeFilter{Unit: ParseUnit(query.Get("unit"))}
 
+	// Stats lag a day, so periods run through the last day with data
+	latest := today()
+	if len(days) > 0 {
+		latest = days[len(days)-1].Date
+	}
+	periodStart, isPeriod := PeriodStart(query.Get("period"), latest)
+
 	var err error
 	f.End, err = time.Parse(time.DateOnly, query.Get("end"))
-	if err != nil {
-		f.End = time.Now().UTC().Truncate(24 * time.Hour)
-		if len(days) > 0 {
-			f.End = days[len(days)-1].Date
-		}
+	if err != nil || isPeriod {
+		f.End = latest
 	}
-	if len(days) > 0 && f.End.After(days[len(days)-1].Date) {
-		f.End = days[len(days)-1].Date
+	if len(days) > 0 && f.End.After(latest) {
+		f.End = latest
 	}
 
 	f.Start, err = time.Parse(time.DateOnly, query.Get("start"))
+	if isPeriod {
+		f.Start, err = periodStart, nil
+	}
 	if err != nil || f.Start.After(f.End) {
 		f.Start = f.End.AddDate(0, 0, -29)
 	}
+	f.ActivePeriods = MatchingPeriods(f.Start, f.End, latest)
 	return f
 }
 

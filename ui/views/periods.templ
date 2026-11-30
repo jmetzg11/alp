@@ -1,0 +1,26 @@
+package views
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"alp.jmetzg11/internal/models"
+)
+
+// Periods submits the filter form with period set. The filter parsers turn it
+// into dates, so the other filters are kept. active are the ones the current
+// dates match.
+templ Periods(active []string) {
+	<div class="periods">
+		for _, p := range models.Periods {
+			<button
+				type="submit"
+				class="secondary"
+				name="period"
+				value={ p }
+				aria-pressed={ strconv.FormatBool(slices.Contains(active, p)) }
+			>{ strings.ToUpper(p) }</button>
+		}
+	</div>
+}

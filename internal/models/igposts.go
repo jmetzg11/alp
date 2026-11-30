@@ -135,9 +135,10 @@ func (m *IGPostModel) Save(ctx context.Context, posts []IGPost) (newPosts int, e
 }
 
 type AnalysisFilter struct {
-	Start, End time.Time // days in UTC, End included
-	Kinds      []string  // PostKinds to keep
-	Usernames  []string  // collab partners; empty means everyone
+	Start, End    time.Time // days in UTC, End included
+	Kinds         []string  // PostKinds to keep
+	Usernames     []string  // collab partners; empty means everyone
+	ActivePeriods []string  // the period buttons the range matches
 }
 
 func ParseAnalysisFilter(query url.Values) AnalysisFilter {
@@ -149,12 +150,16 @@ func ParseAnalysisFilter(query url.Values) AnalysisFilter {
 	var err error
 	f.End, err = time.Parse(time.DateOnly, query.Get("end"))
 	if err != nil {
-		f.End = time.Now().UTC().Truncate(24 * time.Hour)
+		f.End = today()
 	}
 	f.Start, err = time.Parse(time.DateOnly, query.Get("start"))
 	if err != nil {
 		f.Start = f.End.AddDate(0, 0, -30)
 	}
+	if start, ok := PeriodStart(query.Get("period"), today()); ok {
+		f.Start, f.End = start, today()
+	}
+	f.ActivePeriods = MatchingPeriods(f.Start, f.End, today())
 
 	if !query.Has("start") {
 		f.Kinds = []string{string(KindSolo), string(KindStarted), string(KindInvited)}

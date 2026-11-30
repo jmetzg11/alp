@@ -4,6 +4,7 @@
 	--fg: #1a1a1a;
 	--muted: #6b7280;
 	--accent: #3b5bdb;
+	--accent-soft: #e7f0ff; /* light accent background: picked toggles, flashes */
 	--border: #e5e7eb;
 	--radius: 8px;
 	--space: 1rem;
@@ -69,6 +70,17 @@ button.secondary:hover {
 	color: var(--fg);
 }
 
+/* YTD, QTD, MTD beside the date pickers on / and /analysis */
+.periods {
+	display: flex;
+	gap: 0.25rem;
+}
+.periods button[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--fg);
+}
+
 /* Bar across the top of every logged-in page */
 .topbar {
 	display: flex;
@@ -116,7 +128,7 @@ button.secondary:hover {
 .flash {
 	padding: 0.6rem 0.75rem;
 	border-radius: var(--radius);
-	background: #e7f0ff;
+	background: var(--accent-soft);
 	color: var(--fg);
 	font-size: 0.9rem;
 }
