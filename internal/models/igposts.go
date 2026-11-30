@@ -61,6 +61,7 @@ type IGPostModelInterface interface {
 	Partners(ctx context.Context) ([]string, error)
 	ReelPartners(ctx context.Context, since time.Time) ([]PartnerReels, error)
 	SaveViews(ctx context.Context, mediaIDs []string, views []int) (int, error)
+	SavePhotos(ctx context.Context, posts []IGPost) (int, error)
 }
 
 type IGPostModel struct {
@@ -220,6 +221,26 @@ func (m *IGPostModel) SaveViews(ctx context.Context, mediaIDs []string, views []
 		UPDATE ig_posts p SET views = v.views
 		FROM unnest($1::text[], $2::int[]) AS v(ig_media_id, views)
 		WHERE p.ig_media_id = v.ig_media_id AND p.ig_user_id IS NULL`, mediaIDs, views)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+func (m *IGPostModel) SavePhotos(ctx context.Context, posts []IGPost) (int, error) {
+	ids := make([]string, len(posts))
+	mediaURLs := make([]string, len(posts))
+	thumbnailURLs := make([]string, len(posts))
+	for i, p := range posts {
+		ids[i] = p.IGMediaID
+		mediaURLs[i] = p.MediaURL
+		thumbnailURLs[i] = p.ThumbnailURL
+	}
+
+	tag, err := m.DB.Exec(ctx, `
+		UPDATE ig_posts p SET media_url = v.media_url, thumbnail_url = v.thumbnail_url
+		FROM unnest($1::text[], $2::text[], $3::text[]) AS v(ig_media_id, media_url, thumbnail_url)
+		WHERE p.ig_media_id = v.ig_media_id`, ids, mediaURLs, thumbnailURLs)
 	if err != nil {
 		return 0, err
 	}

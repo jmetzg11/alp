@@ -19,6 +19,7 @@ type SyncInput struct {
 	Collabs      bool // false: /media, true: /collaborative_media
 	LookbackDays int  // how far back to go, from when the run starts
 	Custom       bool // started from the sync page, not a schedule
+	Photos       bool // only refresh the image links, which expire
 
 	// Set when the run continues as new, so it picks up where it left off
 	Since time.Time
@@ -34,7 +35,11 @@ func Sync(ctx workflow.Context, in SyncInput) (models.SyncRun, error) {
 	if in.Since.IsZero() {
 		now := workflow.Now(ctx)
 		in.Since = now.AddDate(0, 0, -in.LookbackDays)
-		in.Run = models.SyncRun{Kind: models.SyncRunPosts, Collabs: in.Collabs, LookbackDays: in.LookbackDays, Custom: in.Custom, StartedAt: now}
+		kind := models.SyncRunPosts
+		if in.Photos {
+			kind = models.SyncRunPhotos
+		}
+		in.Run = models.SyncRun{Kind: kind, Collabs: in.Collabs, LookbackDays: in.LookbackDays, Custom: in.Custom, StartedAt: now}
 
 		err := startRun(ctx, &in.Run)
 		if err != nil {
@@ -54,7 +59,12 @@ func Sync(ctx workflow.Context, in SyncInput) (models.SyncRun, error) {
 func fetchPages(ctx workflow.Context, in *SyncInput) error {
 	var s *Syncer
 	fetchPage := s.FetchOwnPage
-	if in.Collabs {
+	switch {
+	case in.Photos && in.Collabs:
+		fetchPage = s.FetchCollabsPhotosPage
+	case in.Photos:
+		fetchPage = s.FetchOwnPhotosPage
+	case in.Collabs:
 		fetchPage = s.FetchCollabsPage
 	}
 
@@ -90,14 +100,24 @@ func fetchPages(ctx workflow.Context, in *SyncInput) error {
 // The activities take the account's id, not the Account: Temporal stores
 // activity inputs in its history, and the Account has the access token.
 func (s *Syncer) FetchOwnPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
-	return s.fetchPage(ctx, accountID, after, since, s.Meta.Media)
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.Media, s.savePage)
 }
 
 func (s *Syncer) FetchCollabsPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
-	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMedia)
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMedia, s.savePage)
 }
 
-func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time, list func(igUserID, token, after string) (meta.MediaPage, error)) (PageResult, error) {
+func (s *Syncer) FetchOwnPhotosPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.MediaPhotos, s.savePhotos)
+}
+
+func (s *Syncer) FetchCollabsPhotosPage(ctx context.Context, accountID int64, after string, since time.Time) (PageResult, error) {
+	return s.fetchPage(ctx, accountID, after, since, s.Meta.CollaborativeMediaPhotos, s.savePhotos)
+}
+
+func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, since time.Time,
+	list func(igUserID, token, after string) (meta.MediaPage, error),
+	save func(ctx context.Context, a models.Account, page meta.MediaPage, since time.Time) (PageResult, error)) (PageResult, error) {
 	a, err := s.Accounts.Get(ctx, accountID)
 	if err != nil {
 		return PageResult{}, activityError(err)
@@ -106,7 +126,7 @@ func (s *Syncer) fetchPage(ctx context.Context, accountID int64, after string, s
 	if err != nil {
 		return PageResult{}, activityError(err)
 	}
-	return s.savePage(ctx, a, page, since)
+	return save(ctx, a, page, since)
 }
 
 // savePage upserts posts until it reaches one posted before since. Pages are
@@ -141,6 +161,31 @@ func (s *Syncer) savePage(ctx context.Context, a models.Account, page meta.Media
 	}
 
 	result := PageResult{Posts: len(posts), NewPosts: newPosts, Oldest: oldest, NoViews: noViews, UsagePct: page.UsagePct}
+	if !done {
+		result.Next = page.Next
+	}
+	return result, nil
+}
+
+func (s *Syncer) savePhotos(ctx context.Context, a models.Account, page meta.MediaPage, since time.Time) (PageResult, error) {
+	done := page.Next == ""
+
+	var posts []models.IGPost
+	var oldest string
+	for _, m := range page.Media {
+		if m.Timestamp.Before(since) {
+			done = true
+			break
+		}
+		oldest = m.Timestamp.Format(time.DateOnly)
+		posts = append(posts, models.IGPost{IGMediaID: m.ID, MediaURL: m.MediaURL, ThumbnailURL: m.ThumbnailURL})
+	}
+	saved, err := s.Posts.SavePhotos(ctx, posts)
+	if err != nil {
+		return PageResult{}, err
+	}
+
+	result := PageResult{Posts: saved, Oldest: oldest, UsagePct: page.UsagePct}
 	if !done {
 		result.Next = page.Next
 	}

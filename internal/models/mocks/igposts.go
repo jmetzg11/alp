@@ -60,3 +60,20 @@ func (m *IGPostModel) SaveViews(ctx context.Context, mediaIDs []string, views []
 	}
 	return len(mediaIDs), nil
 }
+
+func (m *IGPostModel) SavePhotos(ctx context.Context, posts []models.IGPost) (int, error) {
+	if m.Err != nil {
+		return 0, m.Err
+	}
+	saved := 0
+	for _, p := range posts {
+		for i, old := range m.Posts {
+			if old.IGMediaID == p.IGMediaID {
+				m.Posts[i].MediaURL = p.MediaURL
+				m.Posts[i].ThumbnailURL = p.ThumbnailURL
+				saved++
+			}
+		}
+	}
+	return saved, nil
+}

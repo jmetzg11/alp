@@ -3,6 +3,7 @@ package meta
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -80,6 +81,7 @@ const (
 		"saved_count,shares_count,reposts_count"
 	mediaFields = "id,username,caption,media_type,media_product_type,media_url," +
 		"thumbnail_url,timestamp,permalink,like_count,comments_count," + metricFields
+	photoFields = "id,timestamp,media_url,thumbnail_url"
 )
 
 // A MediaPage is one page of posts, newest first. Next is the cursor to pass
@@ -92,13 +94,21 @@ type MediaPage struct {
 
 // Media lists the account's own posts, with their collaborators.
 func (c *Client) Media(igUserID, token, after string) (MediaPage, error) {
-	return c.listMedia(igUserID+"/media", mediaFields+",collaborators{id,username,invite_status}", token, after)
+	return c.listMedia(igUserID+"/media", mediaFields+",collaborators{id,username,invite_status}", token, after, 10)
 }
 
 // CollaborativeMedia lists posts other accounts made and invited this
 // account to collaborate on.
 func (c *Client) CollaborativeMedia(igUserID, token, after string) (MediaPage, error) {
-	return c.listMedia(igUserID+"/collaborative_media", mediaFields, token, after)
+	return c.listMedia(igUserID+"/collaborative_media", mediaFields, token, after, 10)
+}
+
+func (c *Client) MediaPhotos(igUserID, token, after string) (MediaPage, error) {
+	return c.listMedia(igUserID+"/media", photoFields, token, after, 50)
+}
+
+func (c *Client) CollaborativeMediaPhotos(igUserID, token, after string) (MediaPage, error) {
+	return c.listMedia(igUserID+"/collaborative_media", photoFields, token, after, 10)
 }
 
 // DiscoveryMedia lists another account's posts through Business Discovery, the
@@ -138,13 +148,13 @@ func (c *Client) DiscoveryMedia(igUserID, username, token, after string) (MediaP
 	return page, nil
 }
 
-// listMedia gets one page of 10 posts, starting after the given cursor (empty
+// listMedia gets one page of 50 or 10 posts, starting after the given cursor (empty
 // for the first page). Meta refuses bigger pages on collaborative_media
 // ("Please reduce the amount of data you're asking for").
-func (c *Client) listMedia(path, fields, token, after string) (MediaPage, error) {
+func (c *Client) listMedia(path, fields, token, after string, limit int) (MediaPage, error) {
 	params := url.Values{}
 	params.Set("fields", fields)
-	params.Set("limit", "10")
+	params.Set("limit", strconv.Itoa(limit))
 	if after != "" {
 		params.Set("after", after)
 	}

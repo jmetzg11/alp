@@ -103,6 +103,38 @@ func TestCollaborativeMedia(t *testing.T) {
 	}
 }
 
+func TestMediaPhotos(t *testing.T) {
+	tests := []struct {
+		name  string
+		list  func(c *Client) (MediaPage, error)
+		path  string
+		limit string
+	}{
+		{"own", func(c *Client) (MediaPage, error) { return c.MediaPhotos("ig1", testToken, "") }, "/ig1/media", "50"},
+		{"collabs", func(c *Client) (MediaPage, error) { return c.CollaborativeMediaPhotos("ig1", testToken, "") }, "/ig1/collaborative_media", "10"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if r.URL.Path != tt.path || q.Get("limit") != tt.limit || q.Get("fields") != photoFields {
+					t.Errorf("unexpected request %s", r.URL)
+				}
+				w.Write([]byte(`{"data":[{"id":"m1","timestamp":"2026-11-01T12:00:00+0000","media_url":"https://cdn/new.jpg"}]}`))
+			})
+
+			page, err := tt.list(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Media) != 1 || page.Media[0].MediaURL != "https://cdn/new.jpg" {
+				t.Errorf("got %+v", page)
+			}
+		})
+	}
+}
+
 func TestDiscoveryMedia(t *testing.T) {
 	var gotFields string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {

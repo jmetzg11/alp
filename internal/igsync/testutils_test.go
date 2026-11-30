@@ -48,6 +48,14 @@ func (f *fakeMeta) CollaborativeMedia(igUserID, token, after string) (meta.Media
 	return f.Media(igUserID, token, after)
 }
 
+func (f *fakeMeta) MediaPhotos(igUserID, token, after string) (meta.MediaPage, error) {
+	return f.Media(igUserID, token, after)
+}
+
+func (f *fakeMeta) CollaborativeMediaPhotos(igUserID, token, after string) (meta.MediaPage, error) {
+	return f.CollaborativeMedia(igUserID, token, after)
+}
+
 func (f *fakeMeta) DiscoveryMedia(igUserID, username, token, after string) (meta.MediaPage, error) {
 	if err := f.partnerErr[username]; err != nil {
 		return meta.MediaPage{}, err

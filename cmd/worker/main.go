@@ -43,7 +43,6 @@ func main() {
 	defer c.Close()
 
 	syncer := &igsync.Syncer{
-		// The worker never logs anyone in, so it doesn't need the config ID or redirect URL
 		Meta:     meta.New(metaAppID, metaAppSecret, "", ""),
 		Posts:    &models.IGPostModel{DB: db},
 		Accounts: &models.AccountModel{DB: db},

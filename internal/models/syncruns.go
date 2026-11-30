@@ -10,9 +10,10 @@ import (
 
 // What a SyncRun was for.
 const (
-	SyncRunPosts = "posts" // a Sync workflow
-	SyncRunStats = "stats" // a DailyStats workflow
-	SyncRunViews = "views" // a PartnerViews workflow
+	SyncRunPosts  = "posts" // a Sync workflow
+	SyncRunStats  = "stats" // a DailyStats workflow
+	SyncRunViews  = "views" // a PartnerViews workflow
+	SyncRunPhotos = "photos"
 )
 
 // A SyncRun is what one workflow did. The fields are in the order Recent

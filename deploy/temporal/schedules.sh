@@ -47,6 +47,20 @@ schedule sync-collabs-1d  '30 6 * * *'    true 7
 schedule sync-collabs-1w  '30 3 * * 1'    true 30
 schedule sync-collabs-1m  '30 9 2 * *'    true 730 # the 2nd, 09:30
 
+# photos_schedule <name> <cron> <collabs>
+# Meta's image links expire after a few days, so they're refreshed daily
+photos_schedule() {
+	temporal schedule delete --schedule-id "$1" >/dev/null 2>&1 || true
+	temporal schedule create \
+		--schedule-id "$1" --cron "$2" \
+		--workflow-id "$1" --type Sync --task-queue igsync \
+		--input "{\"AccountID\":$ACCOUNT_ID,\"Collabs\":$3,\"LookbackDays\":730,\"Photos\":true}"
+	echo "made $1"
+}
+
+photos_schedule sync-photos-own     '15 7 * * *' false
+photos_schedule sync-photos-collabs '20 7 * * *' true
+
 views_schedule sync-views-12h '45 0,12 * * *' 1
 views_schedule sync-views-1d  '45 6 * * *'    7
 views_schedule sync-views-1w  '45 3 * * 1'    30

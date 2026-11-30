@@ -17,6 +17,8 @@ func TestSyncName(t *testing.T) {
 		{models.SyncRun{Kind: models.SyncRunPosts, Collabs: true, LookbackDays: 1}, "Collabs, 1 day"},
 		{models.SyncRun{Kind: models.SyncRunViews, LookbackDays: 30}, "Partner views, 30 days"},
 		{models.SyncRun{Kind: models.SyncRunStats, LookbackDays: 3}, "Daily stats, 3 days"},
+		{models.SyncRun{Kind: models.SyncRunPhotos, LookbackDays: 730}, "Own photos, 730 days"},
+		{models.SyncRun{Kind: models.SyncRunPhotos, Collabs: true, LookbackDays: 730}, "Collab photos, 730 days"},
 	}
 
 	for _, tt := range tests {

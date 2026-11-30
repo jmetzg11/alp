@@ -118,6 +118,58 @@ func TestFetchCollabsPage(t *testing.T) {
 	}
 }
 
+func TestFetchOwnPhotosPage(t *testing.T) {
+	s := newTestSyncer()
+	s.posts.Posts = []models.IGPost{
+		{IGMediaID: "m1", Caption: "hi", MediaURL: "old", Likes: ptr(5)},
+		{IGMediaID: "m3", MediaURL: "old"},
+	}
+
+	m1 := media("m1", "alppouch", "2026-11-05")
+	m1.MediaURL = "new"
+	m2 := media("m2", "alppouch", "2026-11-03") // not saved yet: left for the full sync
+	m3 := media("m3", "alppouch", "2026-10-01") // before since: the run stops here
+	m3.MediaURL = "new"
+	s.meta.media = map[string]meta.MediaPage{
+		"": {Media: []meta.Media{m1, m2, m3}, Next: "c1", UsagePct: ptr(10)},
+	}
+
+	got, err := s.FetchOwnPhotosPage(t.Context(), 1, "", date("2026-10-15"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Posts != 1 || got.Next != "" || got.Oldest != "2026-11-03" || !intEqual(got.UsagePct, ptr(10)) {
+		t.Errorf("got %+v, want 1 post updated, back to Nov 3, and no Next", got)
+	}
+	if s.meta.insightsCalls != 0 {
+		t.Errorf("%d insights calls, want 0", s.meta.insightsCalls)
+	}
+
+	p1, p3 := s.posts.Posts[0], s.posts.Posts[1]
+	if p1.MediaURL != "new" || p1.Caption != "hi" || !intEqual(p1.Likes, ptr(5)) {
+		t.Errorf("m1 = %+v, want only the link changed", p1)
+	}
+	if p3.MediaURL != "old" {
+		t.Error("m3 is before since, so it shouldn't be touched")
+	}
+	if len(s.posts.Posts) != 2 {
+		t.Errorf("got %d posts, want 2: the photo sync doesn't add posts", len(s.posts.Posts))
+	}
+}
+
+func TestFetchCollabsPhotosPage(t *testing.T) {
+	s := newTestSyncer()
+	s.meta.media = map[string]meta.MediaPage{"": {Media: []meta.Media{media("b1", "bob", "2026-11-05")}, Next: "c1"}}
+
+	got, err := s.FetchCollabsPhotosPage(t.Context(), 1, "", date("2026-10-15"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.meta.collabCalls != 1 || got.Next != "c1" {
+		t.Errorf("got %+v after %d collab calls, want Next c1 from the collab list", got, s.meta.collabCalls)
+	}
+}
+
 func TestFetchPageInsightsFail(t *testing.T) {
 	s := newTestSyncer()
 	s.meta.media = map[string]meta.MediaPage{"": {Media: []meta.Media{media("m1", "alppouch", "2026-11-05")}}}

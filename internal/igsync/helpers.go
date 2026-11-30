@@ -37,6 +37,8 @@ type MetaAPI interface {
 	DayTotals(igUserID, token string, day time.Time) (views, interactions *int, err error)
 	NewFollowers(igUserID, token string, day time.Time) (*int, error)
 	FollowersCount(igUserID, token string) (int, error)
+	MediaPhotos(igUserID, token, after string) (meta.MediaPage, error)
+	CollaborativeMediaPhotos(igUserID, token, after string) (meta.MediaPage, error)
 }
 
 // PageResult is what a fetch did, and it's what the Temporal UI shows for the

@@ -325,3 +325,48 @@ func TestSaveViews(t *testing.T) {
 		}
 	}
 }
+
+func TestSavePhotos(t *testing.T) {
+	db := newTestDB(t)
+	m := &IGPostModel{DB: db}
+	ctx := t.Context()
+
+	_, err := m.Save(ctx, []IGPost{{
+		IGMediaID: "m1", IGUserID: "me", Username: "alppouch", Caption: "hi", Permalink: "p",
+		MediaURL: "https://cdn/old.jpg", ThumbnailURL: "https://cdn/old-thumb.jpg", PostedAt: date("2026-11-01"), Likes: ptr(5),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := m.SavePhotos(ctx, []IGPost{
+		{IGMediaID: "m1", MediaURL: "https://cdn/new.jpg", ThumbnailURL: "https://cdn/new-thumb.jpg"},
+		{IGMediaID: "missing", MediaURL: "https://cdn/x.jpg"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("updated %d, want 1", n)
+	}
+
+	n, err = m.SavePhotos(ctx, nil)
+	if err != nil || n != 0 {
+		t.Errorf("empty page: %d, %v; want 0, nil", n, err)
+	}
+
+	posts, err := m.Range(ctx, AnalysisFilter{Start: date("2026-11-01"), End: date("2026-11-01"), Kinds: allKinds}, "me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(posts) != 1 {
+		t.Fatalf("got %d posts, want 1: the missing one isn't added", len(posts))
+	}
+	p := posts[0]
+	if p.MediaURL != "https://cdn/new.jpg" || p.ThumbnailURL != "https://cdn/new-thumb.jpg" {
+		t.Errorf("links = %q %q, want the new ones", p.MediaURL, p.ThumbnailURL)
+	}
+	if p.Caption != "hi" || !intEqual(p.Likes, ptr(5)) || p.Username != "alppouch" {
+		t.Errorf("post = %+v, want everything but the links left alone", p)
+	}
+}

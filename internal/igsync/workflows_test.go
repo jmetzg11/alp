@@ -95,6 +95,44 @@ func TestSyncWorkflowCollabs(t *testing.T) {
 	}
 }
 
+func TestSyncWorkflowPhotos(t *testing.T) {
+	tests := []struct {
+		name        string
+		collabs     bool
+		collabCalls int
+	}{
+		{"own", false, 0},
+		{"collabs", true, 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestSyncer()
+			s.posts.Posts = []models.IGPost{{IGMediaID: "m1", MediaURL: "old"}}
+			m1 := media("m1", "alppouch", "2026-11-20")
+			m1.MediaURL = "new"
+			s.meta.media = map[string]meta.MediaPage{"": {Media: []meta.Media{m1}}}
+
+			var got models.SyncRun
+			err := runWorkflow(t, s, Sync, SyncInput{AccountID: 1, Collabs: tt.collabs, LookbackDays: 730, Photos: true}, &got)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			run := savedRun(t, s)
+			if run.Kind != models.SyncRunPhotos || run.Collabs != tt.collabs || run.LookbackDays != 730 || run.PostsSeen != 1 || run.Error != "" {
+				t.Errorf("saved run = %+v", run)
+			}
+			if s.posts.Posts[0].MediaURL != "new" {
+				t.Error("the link wasn't refreshed")
+			}
+			if s.meta.insightsCalls != 0 || s.meta.collabCalls != tt.collabCalls {
+				t.Errorf("%d insights and %d collab calls, want 0 and %d", s.meta.insightsCalls, s.meta.collabCalls, tt.collabCalls)
+			}
+		})
+	}
+}
+
 func TestSyncWorkflowWaitsOutRateLimit(t *testing.T) {
 	s := newTestSyncer()
 	s.meta.listErr = rateLimited // the first call only
