@@ -32,6 +32,14 @@ func pacificTime(day time.Time, hour int) string {
 	return strconv.FormatInt(time.Date(y, m, d, hour, 0, 0, 0, pacific).Unix(), 10)
 }
 
+// setDay limits a call to one day. Meta stamps each day's value with the
+// midnight that ended it and counts every stamp from since to until, both
+// included, so 1am to 1am the next day holds exactly this day's value.
+func setDay(params url.Values, day time.Time) {
+	params.Set("since", pacificTime(day, 1))
+	params.Set("until", pacificTime(day.AddDate(0, 0, 1), 1))
+}
+
 // FollowersCount is how many followers the account has right now. Meta can't
 // say how many it had on an earlier day.
 func (c *Client) FollowersCount(igUserID, token string) (int, error) {
@@ -45,22 +53,26 @@ func (c *Client) FollowersCount(igUserID, token string) (int, error) {
 	return data.FollowersCount, err
 }
 
-// NewFollowers is the day's change in followers, nil if Meta doesn't have it
-// yet. Meta only keeps the last 30 days and refuses anything older.
+// NewFollowers is the day's follows minus unfollows, nil if Meta doesn't have
+// it yet. Meta only keeps the last 30 days and refuses anything older.
 func (c *Client) NewFollowers(igUserID, token string, day time.Time) (*int, error) {
-	// Meta stamps each value with the midnight that ended its day, so a window
-	// from 1am to 1am the next day holds exactly this day's value
 	params := url.Values{}
-	params.Set("metric", "follower_count")
+	params.Set("metric", "follows_and_unfollows")
+	params.Set("metric_type", "total_value")
+	params.Set("breakdown", "follow_type")
 	params.Set("period", "day")
-	params.Set("since", pacificTime(day, 1))
-	params.Set("until", pacificTime(day.AddDate(0, 0, 1), 1))
+	setDay(params, day)
 
 	var data struct {
 		Data []struct {
-			Values []struct {
-				Value int `json:"value"`
-			} `json:"values"`
+			TotalValue struct {
+				Breakdowns []struct {
+					Results []struct {
+						DimensionValues []string `json:"dimension_values"`
+						Value           int      `json:"value"`
+					} `json:"results"`
+				} `json:"breakdowns"`
+			} `json:"total_value"`
 		} `json:"data"`
 	}
 	err := c.get(igUserID+"/insights", params, token, &data)
@@ -68,10 +80,23 @@ func (c *Client) NewFollowers(igUserID, token string, day time.Time) (*int, erro
 		return nil, err
 	}
 
-	if len(data.Data) == 0 || len(data.Data[0].Values) == 0 {
+	if len(data.Data) == 0 || len(data.Data[0].TotalValue.Breakdowns) == 0 {
 		return nil, nil
 	}
-	return &data.Data[0].Values[0].Value, nil
+
+	net := 0
+	for _, r := range data.Data[0].TotalValue.Breakdowns[0].Results {
+		if len(r.DimensionValues) == 0 {
+			continue
+		}
+		switch r.DimensionValues[0] {
+		case "FOLLOWER":
+			net += r.Value
+		case "NON_FOLLOWER":
+			net -= r.Value
+		}
+	}
+	return &net, nil
 }
 
 // DayTotals is the day's views and interactions, nil for any Meta doesn't have
@@ -81,8 +106,7 @@ func (c *Client) DayTotals(igUserID, token string, day time.Time) (views, intera
 	params.Set("metric", "views,total_interactions")
 	params.Set("metric_type", "total_value")
 	params.Set("period", "day")
-	params.Set("since", pacificTime(day, 0))
-	params.Set("until", pacificTime(day.AddDate(0, 0, 1), 0))
+	setDay(params, day)
 
 	var data struct {
 		Data []struct {

@@ -52,11 +52,14 @@ func TestFollowersCount(t *testing.T) {
 
 func TestNewFollowers(t *testing.T) {
 	day := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	body := `{"data":[{"name":"follower_count","values":[{"value":4,"end_time":"2026-11-02T07:00:00+0000"}]}]}`
+	body := `{"data":[{"name":"follows_and_unfollows","total_value":{"breakdowns":[{"dimension_keys":["follow_type"],"results":[
+		{"dimension_values":["FOLLOWER"],"value":10},
+		{"dimension_values":["NON_FOLLOWER"],"value":4}]}]}}]}`
 
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.URL.Path != "/ig1/insights" || q.Get("metric") != "follower_count" || q.Get("period") != "day" {
+		if r.URL.Path != "/ig1/insights" || q.Get("metric") != "follows_and_unfollows" ||
+			q.Get("breakdown") != "follow_type" || q.Get("metric_type") != "total_value" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		// 1am to 1am Pacific
@@ -67,8 +70,8 @@ func TestNewFollowers(t *testing.T) {
 	})
 
 	n, err := c.NewFollowers("ig1", testToken, day)
-	if err != nil || !intEqual(n, ptr(4)) {
-		t.Errorf("got %v, %v; want 4", deref(n), err)
+	if err != nil || !intEqual(n, ptr(6)) {
+		t.Errorf("got %v, %v; want 6", deref(n), err)
 	}
 
 	body = `{"data":[]}`
@@ -90,7 +93,7 @@ func TestDayTotals(t *testing.T) {
 		if q.Get("metric") != "views,total_interactions" || q.Get("metric_type") != "total_value" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
-		if q.Get("since") != pacificTime(day, 0) || q.Get("until") != pacificTime(day.AddDate(0, 0, 1), 0) {
+		if q.Get("since") != pacificTime(day, 1) || q.Get("until") != pacificTime(day.AddDate(0, 0, 1), 1) {
 			t.Errorf("since %s until %s", q.Get("since"), q.Get("until"))
 		}
 		w.Write([]byte(body))
