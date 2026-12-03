@@ -302,9 +302,9 @@ func TestSyncPost(t *testing.T) {
 	}{
 		{"starts a sync", igsync.SyncCollabs, "14", http.StatusSeeOther, "Sync started.", []startCall{{1, igsync.SyncCollabs, 14}}},
 		{"one day", igsync.SyncStats, "1", http.StatusSeeOther, "Sync started.", []startCall{{1, igsync.SyncStats, 1}}},
-		{"zero days", igsync.SyncOwn, "0", http.StatusSeeOther, "Pick between 1 and 1095 days.", nil},
-		{"too many days", igsync.SyncOwn, "1096", http.StatusSeeOther, "Pick between 1 and 1095 days.", nil},
-		{"not a number", igsync.SyncOwn, "lots", http.StatusSeeOther, "Pick between 1 and 1095 days.", nil},
+		{"zero days", igsync.SyncOwn, "0", http.StatusSeeOther, "Pick between 1 and 720 days.", nil},
+		{"too many days", igsync.SyncOwn, "721", http.StatusSeeOther, "Pick between 1 and 720 days.", nil},
+		{"not a number", igsync.SyncOwn, "lots", http.StatusSeeOther, "Pick between 1 and 720 days.", nil},
 		{"unknown sync", "everything", "7", http.StatusBadRequest, "", nil},
 	}
 

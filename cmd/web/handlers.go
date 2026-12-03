@@ -220,8 +220,8 @@ func (app *application) syncPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	days, err := strconv.Atoi(r.PostFormValue("days"))
-	if err != nil || days < 1 || days > 1095 {
-		app.sessionManager.Put(r.Context(), "flash", "Pick between 1 and 1095 days.")
+	if err != nil || days < 1 || days > 720 {
+		app.sessionManager.Put(r.Context(), "flash", "Pick between 1 and 720 days.")
 		http.Redirect(w, r, "/sync", http.StatusSeeOther)
 		return
 	}
