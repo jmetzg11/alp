@@ -11,13 +11,15 @@ import (
 templ Home(username string, followers *int, start, end time.Time, unit models.Unit, periods []string, buckets []models.Bucket, syncedAt *time.Time) {
 	@Layout("Instagram", "home.css") {
 		@Nav("home", dateQuery(start, end))
-		<h1>Instagram</h1>
-		<p class="subtitle">
-			{ "@" + username }
-			if followers != nil {
-				{ " · " + commas(*followers) + " followers" }
-			}
-		</p>
+		<div class="title">
+			<h1>Instagram</h1>
+			<p class="subtitle">
+				{ "@" + username }
+				if followers != nil {
+					{ " · " + commas(*followers) + " followers" }
+				}
+			</p>
+		</div>
 		@SyncedAt(syncedAt, statsStaleAfter)
 		<form class="filters" method="get" action="/">
 			<label>Start <input type="date" name="start" value={ start.Format(time.DateOnly) }/></label>
@@ -31,7 +33,6 @@ templ Home(username string, followers *int, start, end time.Time, unit models.Un
 					}
 				</select>
 			</label>
-			<p class="data-start">Data goes back to Aug 10, 2026.</p>
 			<button type="submit" class="secondary export" formaction="/account-stats.csv">Export CSV</button>
 			<button type="submit">Apply</button>
 		</form>
@@ -53,6 +54,11 @@ templ Home(username string, followers *int, start, end time.Time, unit models.Un
 				</section>
 			}
 		</div>
+		<ul class="notes">
+			<li>These numbers differ from the Analysis page because Home counts all activity on your account each day, while Analysis only counts the posts in its table.</li>
+			<li>Followers and Net followers start on Oct 8, 2026. Instagram only keeps this data for 30 days, and we started collecting it on Nov 4, 2026.</li>
+			<li>Views and Engagement start on Aug 21, 2025. Instagram only keeps this data for a limited time, and we started collecting it on Nov 4, 2026.</li>
+		</ul>
 		<script src="/static/js/chart.umd.min.js" defer></script>
 		<script src="/static/js/home.js" defer></script>
 	}
