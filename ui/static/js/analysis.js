@@ -245,6 +245,9 @@ if (table) {
     sortKey = key;
     // append moves the rows, so they land after the head
     table.append(...rows().sort(compare));
+    for (const r of rows()) {
+      r.open = false;
+    }
 
     for (const s of head.querySelectorAll("[data-sort]")) {
       s.dataset.dir = s.dataset.sort === key ? (desc ? "desc" : "asc") : "";
