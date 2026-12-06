@@ -109,6 +109,15 @@ if (box) {
   // on the whole form
   box.closest("form").addEventListener("change", count);
 
+  box.querySelector(".clear").addEventListener("click", (e) => {
+    // A click inside summary would otherwise open or close the box
+    e.preventDefault();
+    for (const b of list.querySelectorAll("input:checked")) {
+      b.checked = false;
+    }
+    list.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
   try {
     if (localStorage.getItem("partnersOpen") === "true") {
       box.open = true;

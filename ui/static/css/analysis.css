@@ -55,6 +55,16 @@
 .partners-box .picked {
 	margin-left: 0.25rem;
 }
+.partners-box .clear {
+	margin-left: 0.5rem;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--muted);
+	font-size: 0.85rem;
+	text-decoration: underline;
+	cursor: pointer;
+}
 /* resize: drag the bottom edge to show more names at once */
 .partners {
 	padding: 0.5rem 0.75rem;
