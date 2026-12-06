@@ -138,7 +138,7 @@ func (app *application) analysisCSV(w http.ResponseWriter, r *http.Request) {
 
 	rows := [][]string{
 		{"Date", "Posted by", "Kind", "Partners",
-			"Likes", "Comments", "Views", "Saves", "Shares", "Reposts",
+			"Views", "Likes", "Comments", "Saves", "Shares", "Reposts",
 			"Engagement", "Engagement rate", "Link", "Caption"},
 	}
 	for _, p := range posts {
@@ -147,9 +147,9 @@ func (app *application) analysisCSV(w http.ResponseWriter, r *http.Request) {
 			p.Username,
 			kindNames[p.Kind(account.IGUserID)],
 			partnerNames(p),
+			csvCount(p.Views),
 			csvCount(p.Likes),
 			csvCount(p.Comments),
-			csvCount(p.Views),
 			csvCount(p.Saves),
 			csvCount(p.Shares),
 			csvCount(p.Reposts),

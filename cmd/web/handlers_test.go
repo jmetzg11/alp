@@ -246,11 +246,11 @@ func TestAnalysisCSV(t *testing.T) {
 
 	got := readCSV(t, env.get(t, "/analysis.csv"))
 	want := [][]string{
-		{"Date", "Posted by", "Kind", "Partners", "Likes", "Comments", "Views", "Saves", "Shares", "Reposts",
+		{"Date", "Posted by", "Kind", "Partners", "Views", "Likes", "Comments", "Saves", "Shares", "Reposts",
 			"Engagement", "Engagement rate", "Link", "Caption"},
-		{"2026-11-02", "alppouch", "Collab I started", "amy, cat", "10", "", "100", "", "", "", "10", "10.00%",
+		{"2026-11-02", "alppouch", "Collab I started", "amy, cat", "100", "10", "", "", "", "", "10", "10.00%",
 			"https://www.instagram.com/p/m1/", "Ours, with amy"},
-		{"2026-11-01", "bob", "Collab I was invited to", "bob", "3", "", "", "", "", "", "3", "",
+		{"2026-11-01", "bob", "Collab I was invited to", "bob", "", "3", "", "", "", "", "3", "",
 			"https://www.instagram.com/reel/m2/", ""},
 		{"2026-11-01", "alppouch", "No collab", "", "", "", "", "", "", "", "0", "", "p3", ""},
 	}

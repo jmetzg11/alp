@@ -110,9 +110,9 @@ templ postTable(posts []models.IGPost) {
 				<span><input type="checkbox" class="pick-all" title="Select all"/></span>
 				<span data-sort="date">Date</span>
 				<span data-sort="partner">Partner</span>
+				<span data-sort="views">Views</span>
 				<span data-sort="likes">Likes</span>
 				<span data-sort="comments" title="Comments">Cmts</span>
-				<span data-sort="views">Views</span>
 				<span data-sort="saves">Saves</span>
 				<span data-sort="shares">Shares</span>
 				<span data-sort="reposts">Reposts</span>
@@ -137,9 +137,9 @@ templ postTable(posts []models.IGPost) {
 						<span><input type="checkbox" class="pick"/></span>
 						<span>{ postDate(p.PostedAt, spansYears(posts)) }</span>
 						<span class="partner">{ partners(p) }</span>
+						<span>{ count(p.Views) }</span>
 						<span>{ count(p.Likes) }</span>
 						<span>{ count(p.Comments) }</span>
-						<span>{ count(p.Views) }</span>
 						<span>{ count(p.Saves) }</span>
 						<span>{ count(p.Shares) }</span>
 						<span>{ count(p.Reposts) }</span>
@@ -170,9 +170,9 @@ templ totals(t models.Totals) {
 		<p class="label">Total</p>
 		<dl>
 			@total("Posts", "posts", commas(t.Posts))
+			@total("Views", "views", commas(t.Views))
 			@total("Likes", "likes", commas(t.Likes))
 			@total("Comments", "comments", commas(t.Comments))
-			@total("Views", "views", commas(t.Views))
 			@total("Saves", "saves", commas(t.Saves))
 			@total("Shares", "shares", commas(t.Shares))
 			@total("Reposts", "reposts", commas(t.Reposts))
