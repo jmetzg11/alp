@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +16,20 @@ import (
 func (app *application) serverError(w http.ResponseWriter, r *http.Request, err error) {
 	app.logger.Error(err.Error(), "method", r.Method, "uri", r.URL.RequestURI())
 	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+}
+
+// background runs fn in a goroutine that tests can wait for with app.wg.
+func (app *application) background(fn func()) {
+	app.wg.Add(1)
+	go func() {
+		defer app.wg.Done()
+		defer func() {
+			if pv := recover(); pv != nil {
+				app.logger.Error(fmt.Sprint(pv))
+			}
+		}()
+		fn()
+	}()
 }
 
 func (app *application) isAuthenticated(r *http.Request) bool {

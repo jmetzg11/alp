@@ -1,0 +1,109 @@
+package views
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"alp.jmetzg11/internal/models"
+)
+
+// Usage is how much clients use the site. Only admins can open it.
+templ Usage(f models.UsageFilter, pageViews []models.PageView) {
+	@Layout("Usage", "usage.css") {
+		@Nav("usage", "")
+		<div class="title">
+			<h1>Usage</h1>
+			<form class="filters" method="get" action="/usage">
+				<input type="date" name="start" value={ f.Start.Format(time.DateOnly) } aria-label="Start"/>
+				<span>to</span>
+				<input type="date" name="end" value={ f.End.Format(time.DateOnly) } aria-label="End"/>
+				<button type="submit">Apply</button>
+			</form>
+		</div>
+		@visitorTable(models.Visitors(pageViews, newYork))
+	}
+}
+
+// visitorTable has a row per visitor that expands to list their page views,
+// newest first.
+templ visitorTable(visitors []models.Visitor) {
+	if len(visitors) == 0 {
+		<p>No visits yet.</p>
+	} else {
+		<div class="table">
+			<div class="row head">
+				<span>Visitor</span>
+				<span>Login</span>
+				<span>First seen</span>
+				<span>Last seen</span>
+				<span>Active days</span>
+				<span>Page views</span>
+			</div>
+			for _, v := range visitors {
+				<details>
+					<summary class="row">
+						<span>{ device(v.UserAgent) } <span class="id">{ shortID(v.ID) }</span></span>
+						<span>{ v.Email }</span>
+						<span>{ nyTime(v.FirstSeen) }</span>
+						<span>{ nyTime(v.LastSeen) }</span>
+						<span>{ strconv.Itoa(len(v.Daily)) }</span>
+						<span>{ commas(len(v.Views)) }</span>
+					</summary>
+					<ol class="views">
+						for _, pv := range slices.Backward(v.Views) {
+							<li><span class="when">{ nyTime(pv.CreatedAt) }</span> { pageName(pv.Path) }</li>
+						}
+					</ol>
+				</details>
+			}
+		</div>
+	}
+}
+
+// pageName is what the nav calls a page, or its path.
+func pageName(path string) string {
+	switch path {
+	case "/":
+		return "Home"
+	case "/account-stats.csv":
+		return "Home CSV"
+	case "/analysis":
+		return "Analysis"
+	case "/analysis.csv":
+		return "Analysis CSV"
+	}
+	return path
+}
+
+// device names the OS and browser in a user agent, like "Mac · Chrome".
+// Order matters: Edge and Chrome on iPhone also say Safari, and Edge says Chrome.
+func device(ua string) string {
+	os := "Unknown"
+	for _, o := range []struct{ match, name string }{
+		{"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Android", "Android"},
+		{"Mac OS X", "Mac"}, {"Windows", "Windows"}, {"Linux", "Linux"},
+	} {
+		if strings.Contains(ua, o.match) {
+			os = o.name
+			break
+		}
+	}
+	browser := "other"
+	for _, b := range []struct{ match, name string }{
+		{"Edg", "Edge"}, {"Firefox", "Firefox"}, {"FxiOS", "Firefox"},
+		{"CriOS", "Chrome"}, {"Chrome", "Chrome"}, {"Safari", "Safari"},
+	} {
+		if strings.Contains(ua, b.match) {
+			browser = b.name
+			break
+		}
+	}
+	return os + " · " + browser
+}
+
+// shortID tells apart two visitors on the same kind of device.
+func shortID(id string) string {
+	return "#" + id[:min(len(id), 4)]
+}

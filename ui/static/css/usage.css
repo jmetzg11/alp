@@ -1,0 +1,85 @@
+/* The title with the dates beside it */
+.title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space);
+	margin-bottom: var(--space);
+}
+h1 {
+	margin: 0;
+	font-size: 1.5rem;
+}
+.filters {
+	flex-direction: row;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+/* Rows share their columns through subgrid, like the Analysis table */
+.table {
+	display: grid;
+	grid-template-columns: repeat(6, auto);
+	column-gap: 0.75rem;
+	padding: var(--space);
+	overflow-x: auto;
+	font-size: 0.9rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.table > details,
+.row {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
+}
+.row {
+	padding: 0.4rem 0.5rem;
+	border-bottom: 1px solid var(--border);
+	white-space: nowrap;
+}
+.row span:nth-child(n + 5) {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.row.head {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+summary.row {
+	cursor: pointer;
+	list-style: none;
+}
+summary.row::-webkit-details-marker {
+	display: none;
+}
+summary.row:hover,
+details[open] > summary.row {
+	background: #f1f3f5;
+}
+.id {
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+
+/* An open details puts its list in one box, which would otherwise sit in
+   the first column */
+.table > details::details-content {
+	grid-column: 1 / -1;
+}
+.views {
+	margin: 0;
+	padding: 0.5rem 0.5rem 0.75rem 2rem;
+	border-bottom: 1px solid var(--border);
+	list-style: none;
+}
+.views li {
+	padding: 0.15rem 0;
+}
+.views .when {
+	display: inline-block;
+	min-width: 13rem;
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}

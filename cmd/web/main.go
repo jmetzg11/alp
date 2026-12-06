@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"alp.jmetzg11/internal/igsync"
@@ -27,9 +28,11 @@ type application struct {
 	igDailyStats   models.IGDailyStatsModelInterface
 	categories     models.CategoryModelInterface
 	syncRuns       models.SyncRunModelInterface
+	pageViews      models.PageViewModelInterface
 	temporal       syncClient
 	meta           metaLogin
 	sessionManager *scs.SessionManager
+	wg             sync.WaitGroup
 }
 
 // syncClient is the *igsync.Client calls the sync page makes.
@@ -101,6 +104,7 @@ func main() {
 		igDailyStats:   &models.IGDailyStatsModel{DB: db},
 		categories:     &models.CategoryModel{DB: db},
 		syncRuns:       &models.SyncRunModel{DB: db},
+		pageViews:      &models.PageViewModel{DB: db},
 		temporal:       &igsync.Client{Temporal: temporalClient, Runs: &models.SyncRunModel{DB: db}},
 		meta:           meta.New(metaAppID, metaAppSecret, metaConfigID, metaRedirectURL),
 		sessionManager: sessionManager,

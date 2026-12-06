@@ -285,6 +285,17 @@ func (app *application) settings(w http.ResponseWriter, r *http.Request) {
 	app.render(w, r, http.StatusOK, views.Settings(flash, accounts, categories, partners))
 }
 
+func (app *application) usage(w http.ResponseWriter, r *http.Request) {
+	f := models.ParseUsageFilter(r.URL.Query(), time.Now().In(models.NewYork))
+
+	pageViews, err := app.pageViews.Between(r.Context(), f.Start, f.End.AddDate(0, 0, 1))
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.render(w, r, http.StatusOK, views.Usage(f, pageViews))
+}
+
 // The category forms on Settings all post back there, with a flash when
 // something's wrong.
 

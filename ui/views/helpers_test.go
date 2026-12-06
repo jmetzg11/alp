@@ -183,3 +183,29 @@ func TestHomeChartsTotals(t *testing.T) {
 		}
 	}
 }
+
+func TestDevice(t *testing.T) {
+	tests := []struct{ ua, want string }{
+		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Mac · Chrome"},
+		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15", "Mac · Safari"},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1", "iPhone · Chrome"},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0", "Windows · Edge"},
+		{"Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36", "Android · Chrome"},
+		{"curl/8.5.0", "Unknown · other"},
+	}
+
+	for _, tt := range tests {
+		if got := device(tt.ua); got != tt.want {
+			t.Errorf("device(%q) = %q, want %q", tt.ua, got, tt.want)
+		}
+	}
+}
+
+func TestUsageLabels(t *testing.T) {
+	if pageName("/") != "Home" || pageName("/analysis.csv") != "Analysis CSV" || pageName("/docs/sync") != "/docs/sync" {
+		t.Error("pageName should name nav pages and fall back to the path")
+	}
+	if shortID("abcdef") != "#abcd" || shortID("ab") != "#ab" {
+		t.Error("shortID should keep up to 4 characters")
+	}
+}

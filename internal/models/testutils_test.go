@@ -43,7 +43,7 @@ func setupTestDB(dsn string) (*pgxpool.Pool, error) {
 		DROP SCHEMA IF EXISTS auth CASCADE;
 		CREATE SCHEMA public;
 		CREATE SCHEMA auth;
-		CREATE TABLE auth.users (id uuid PRIMARY KEY);`)
+		CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -71,7 +71,7 @@ func newTestDB(t *testing.T) *pgxpool.Pool {
 
 	_, err := testDB.Exec(t.Context(), `
 		TRUNCATE auth.users, companies, company_users, accounts, ig_posts, ig_post_collabs,
-			categories, category_members, sync_runs, ig_daily_stats
+			categories, category_members, sync_runs, ig_daily_stats, page_views
 		RESTART IDENTITY CASCADE`)
 	if err != nil {
 		t.Fatal(err)

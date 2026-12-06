@@ -3,20 +3,11 @@ package views
 import (
 	"strconv"
 	"time"
-	_ "time/tzdata"
 
 	"alp.jmetzg11/internal/models"
 )
 
-var newYork = loadNewYork()
-
-func loadNewYork() *time.Location {
-	loc, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		panic(err)
-	}
-	return loc
-}
+var newYork = models.NewYork
 
 func nyTime(t time.Time) string {
 	return t.In(newYork).Format("Jan 2, 2006 3:04 PM MST")

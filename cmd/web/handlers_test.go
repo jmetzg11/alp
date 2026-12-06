@@ -302,6 +302,46 @@ func TestAnalysisCSV(t *testing.T) {
 	}
 }
 
+func TestUsage(t *testing.T) {
+	env := newTestEnv(t)
+	iPhone := "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1"
+	env.pageViews.Views = []models.PageView{
+		{VisitorID: "abcd1234", Email: "alp@alppouch.com", UserAgent: iPhone, Path: "/", CreatedAt: time.Now()},
+		{VisitorID: "abcd1234", Email: "alp@alppouch.com", UserAgent: iPhone, Path: "/analysis.csv", CreatedAt: time.Now()},
+	}
+
+	env.loginAs(t, mocks.BobEmail)
+	if resp := env.get(t, "/usage"); resp.status != http.StatusNotFound {
+		t.Errorf("a client got %d, want 404", resp.status)
+	}
+
+	env.login(t)
+	resp := env.get(t, "/usage")
+	if resp.status != http.StatusOK {
+		t.Fatalf("an admin got %d, want 200", resp.status)
+	}
+	for _, want := range []string{"iPhone · Safari", "#abcd", "alp@alppouch.com", "Home", "Analysis CSV"} {
+		if !strings.Contains(resp.body, want) {
+			t.Errorf("page doesn't show %q", want)
+		}
+	}
+
+	resp = env.get(t, "/usage?start=2026-01-01&end=2026-01-31")
+	if !strings.Contains(resp.body, `value="2026-01-01"`) || !strings.Contains(resp.body, "No visits yet.") {
+		t.Error("a range with no visits should keep its dates and show no visitors")
+	}
+}
+
+func TestUsageError(t *testing.T) {
+	env := newTestEnv(t)
+	env.pageViews.Err = errBoom
+	env.login(t)
+
+	if resp := env.get(t, "/usage"); resp.status != http.StatusInternalServerError {
+		t.Errorf("got %d, want 500", resp.status)
+	}
+}
+
 func TestSyncPage(t *testing.T) {
 	env := newTestEnv(t)
 	env.login(t)

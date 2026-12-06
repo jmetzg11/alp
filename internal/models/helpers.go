@@ -1,6 +1,20 @@
 package models
 
-import "time"
+import (
+	"time"
+	_ "time/tzdata" // the Docker image has no timezone files
+)
+
+// NewYork is the time zone the site shows times in.
+var NewYork = loadNewYork()
+
+func loadNewYork() *time.Location {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
 
 // The shortcuts beside the date pickers. Each runs from the start of its
 // year, quarter, or month through today.

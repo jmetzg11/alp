@@ -90,8 +90,10 @@ type testEnv struct {
 	stats      *mocks.IGDailyStatsModel
 	categories *mocks.CategoryModel
 	syncRuns   *mocks.SyncRunModel
+	pageViews  *mocks.PageViewModel
 	meta       *fakeMeta
 	sync       *fakeSync
+	app        *application
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -101,6 +103,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		stats:      &mocks.IGDailyStatsModel{},
 		categories: &mocks.CategoryModel{},
 		syncRuns:   &mocks.SyncRunModel{},
+		pageViews:  &mocks.PageViewModel{},
 		meta:       &fakeMeta{},
 		sync:       &fakeSync{},
 	}
@@ -109,7 +112,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	sessionManager := scs.New()
 	sessionManager.Cookie.Secure = true
 
-	app := &application{
+	env.app = &application{
 		logger:         slog.New(slog.DiscardHandler),
 		users:          &mocks.UserModel{},
 		companies:      &mocks.CompanyModel{},
@@ -118,13 +121,14 @@ func newTestEnv(t *testing.T) *testEnv {
 		igDailyStats:   env.stats,
 		categories:     env.categories,
 		syncRuns:       env.syncRuns,
+		pageViews:      env.pageViews,
 		temporal:       env.sync,
 		meta:           env.meta,
 		sessionManager: sessionManager,
 	}
 
 	// TLS, because the session cookie is Secure like in production
-	env.Server = httptest.NewTLSServer(app.routes())
+	env.Server = httptest.NewTLSServer(env.app.routes())
 	t.Cleanup(env.Close)
 
 	jar, err := cookiejar.New(nil)
@@ -180,9 +184,15 @@ func (env *testEnv) post(t *testing.T, path string, form url.Values) response {
 	return env.do(t, req)
 }
 
+// login logs in as Alice, an admin.
 func (env *testEnv) login(t *testing.T) {
 	t.Helper()
-	resp := env.post(t, "/login", url.Values{"email": {mocks.AliceEmail}, "password": {mocks.Password}})
+	env.loginAs(t, mocks.AliceEmail)
+}
+
+func (env *testEnv) loginAs(t *testing.T, email string) {
+	t.Helper()
+	resp := env.post(t, "/login", url.Values{"email": {email}, "password": {mocks.Password}})
 	if resp.status != http.StatusSeeOther || resp.location != "/" {
 		t.Fatalf("login: got %d to %q, want 303 to /", resp.status, resp.location)
 	}

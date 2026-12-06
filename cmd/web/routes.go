@@ -26,6 +26,7 @@ func (app *application) routes() http.Handler {
 	protected.HandleFunc("POST /categories/{id}/delete", app.categoryDeletePost)
 	protected.HandleFunc("POST /categories/{id}/members", app.categoryMemberAddPost)
 	protected.HandleFunc("POST /categories/{id}/members/remove", app.categoryMemberRemovePost)
+	protected.Handle("GET /usage", app.requireAdmin(http.HandlerFunc(app.usage)))
 	protected.HandleFunc("POST /logout", app.userLogoutPost)
 	protected.HandleFunc("GET /auth/facebook", app.facebookLogin)
 	protected.HandleFunc("GET /auth/facebook/callback", app.facebookCallback)
@@ -39,7 +40,7 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /ping", ping)
 	mux.Handle("GET /login", dynamic(http.HandlerFunc(app.userLogin)))
 	mux.Handle("POST /login", dynamic(http.HandlerFunc(app.userLoginPost)))
-	mux.Handle("/", dynamic(app.requireAuthentication(protected)))
+	mux.Handle("/", dynamic(app.requireAuthentication(app.trackPageView(protected))))
 
 	// Rejects POSTs that come from another site (CSRF), using the browser's
 	// Sec-Fetch-Site header, so forms don't need CSRF tokens
