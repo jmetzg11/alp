@@ -86,8 +86,8 @@ func TestParseAnalysisFilter(t *testing.T) {
 		{"first visit is the last 30 days, every kind", "", today.AddDate(0, 0, -30), today, allKinds, nil},
 		{"submitted form keeps its boxes", "start=2026-11-01&end=2026-11-05&kind=solo&username=amy&username=bob",
 			date("2026-11-01"), date("2026-11-05"), []string{"solo"}, []string{"amy", "bob"}},
-		{"submitted with no boxes ticked", "start=2026-11-01&end=2026-11-05", date("2026-11-01"), date("2026-11-05"), nil, nil},
-		{"bad dates fall back", "start=nope&end=nope", today.AddDate(0, 0, -30), today, nil, nil},
+		{"no kinds means every kind", "start=2026-11-01&end=2026-11-05", date("2026-11-01"), date("2026-11-05"), allKinds, nil},
+		{"bad dates fall back", "start=nope&end=nope", today.AddDate(0, 0, -30), today, allKinds, nil},
 		{"a period wins over the dates", "period=mtd&start=2026-11-01&end=2026-11-05&kind=solo",
 			time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC), today, []string{"solo"}, nil},
 	}

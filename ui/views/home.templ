@@ -9,7 +9,7 @@ import (
 // Home is the Instagram overview. X and YouTube will get their own later.
 templ Home(username string, followers *int, start, end time.Time, unit models.Unit, periods []string, buckets []models.Bucket, syncedAt *time.Time) {
 	@Layout("Instagram", "home.css") {
-		@Nav("home")
+		@Nav("home", dateQuery(start, end))
 		<h1>Instagram</h1>
 		<p class="subtitle">
 			{ "@" + username }

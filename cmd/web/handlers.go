@@ -112,8 +112,8 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app.render(w, r, http.StatusOK, views.Analysis(
-		f.Start.Format(time.DateOnly),
-		f.End.Format(time.DateOnly),
+		f.Start,
+		f.End,
 		f.ActivePeriods,
 		f.Kinds,
 		f.Usernames,

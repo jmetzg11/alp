@@ -18,7 +18,7 @@ const (
 // the bottom loads SyncRuns, then reloads it every 5 seconds.
 templ SyncPage(flash string) {
 	@Layout("Sync", "sync.css") {
-		@Nav("sync")
+		@Nav("sync", "")
 		if flash != "" {
 			<p class="flash fades">{ flash }</p>
 		}

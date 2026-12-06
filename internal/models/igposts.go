@@ -162,7 +162,7 @@ func ParseAnalysisFilter(query url.Values) AnalysisFilter {
 	}
 	f.ActivePeriods = MatchingPeriods(f.Start, f.End, today())
 
-	if !query.Has("start") {
+	if len(f.Kinds) == 0 {
 		f.Kinds = []string{string(KindSolo), string(KindStarted), string(KindInvited)}
 	}
 	return f

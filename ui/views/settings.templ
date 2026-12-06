@@ -10,7 +10,7 @@ import (
 // feeds the add-a-partner suggestions.
 templ Settings(flash string, accounts []models.Account, categories []models.Category, partners []string) {
 	@Layout("Settings", "settings.css") {
-		@Nav("settings")
+		@Nav("settings", "")
 		if flash != "" {
 			<p class="flash">{ flash }</p>
 		}

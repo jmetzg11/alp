@@ -3,7 +3,7 @@ package views
 // Docs is the home of the docs: one card per page.
 templ Docs() {
 	@Layout("Docs", "docs.css") {
-		@Nav("docs")
+		@Nav("docs", "")
 		<div class="docs-cards">
 			<a class="docs-card" href="/docs/sync">
 				<h2>IG Sync</h2>
@@ -26,7 +26,7 @@ templ Docs() {
 // both.
 templ DocsSync() {
 	@Layout("IG Sync", "docs.css") {
-		@Nav("docs")
+		@Nav("docs", "")
 		<article class="docs">
 			<a href="/docs">Docs</a>
 			<h1>IG Sync</h1>
@@ -96,7 +96,7 @@ templ DocsSync() {
 // table are typed in by hand, so change the date next to the title with them.
 templ DocsViews() {
 	@Layout("IG View Count", "docs.css") {
-		@Nav("docs")
+		@Nav("docs", "")
 		<article class="docs">
 			<a href="/docs">Docs</a>
 			<h1>IG View Count <small>Updated Nov 5, 2026</small></h1>
@@ -175,7 +175,7 @@ templ DocsViews() {
 // formulas come from models.IGPost and models.DayTotals, so change both.
 templ DocsFormulas() {
 	@Layout("Formulas", "docs.css") {
-		@Nav("docs")
+		@Nav("docs", "")
 		<article class="docs">
 			<a href="/docs">Docs</a>
 			<h1>Formulas</h1>

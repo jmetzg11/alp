@@ -1,12 +1,12 @@
 package views
 
-// Nav is the bar across the top of every logged-in page. active is the page
-// we're on: "home", "analysis", "sync", "docs" or "settings".
-templ Nav(active string) {
+import "time"
+
+templ Nav(active string, dates string) {
 	<header class="topbar">
 		<nav>
-			<a href="/" class={ templ.KV("active", active == "home") }>Home</a>
-			<a href="/analysis" class={ templ.KV("active", active == "analysis") }>Analysis</a>
+			<a href={ templ.URL("/" + dates) } class={ templ.KV("active", active == "home") }>Home</a>
+			<a href={ templ.URL("/analysis" + dates) } class={ templ.KV("active", active == "analysis") }>Analysis</a>
 			<a href="/sync" class={ templ.KV("active", active == "sync") }>Sync</a>
 			<a href="/docs" class={ templ.KV("active", active == "docs") }>Docs</a>
 			<a href="/settings" class={ templ.KV("active", active == "settings") }>Settings</a>
@@ -15,4 +15,8 @@ templ Nav(active string) {
 			<button type="submit" class="secondary">Log out</button>
 		</form>
 	</header>
+}
+
+func dateQuery(start, end time.Time) string {
+	return "?start=" + start.Format(time.DateOnly) + "&end=" + end.Format(time.DateOnly)
 }

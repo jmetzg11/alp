@@ -115,6 +115,34 @@ func TestHome(t *testing.T) {
 	}
 }
 
+func TestNavKeepsDates(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		want []string
+	}{
+		{"home to analysis", "/?start=2026-11-01&end=2026-11-05",
+			[]string{`href="/analysis?start=2026-11-01&amp;end=2026-11-05"`}},
+		{"analysis to home", "/analysis?start=2026-11-01&end=2026-11-05",
+			[]string{`href="/?start=2026-11-01&amp;end=2026-11-05"`}},
+		{"other pages don't", "/settings", []string{`href="/"`, `href="/analysis"`}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newTestEnv(t)
+			env.login(t)
+
+			resp := env.get(t, tt.path)
+			for _, want := range tt.want {
+				if !strings.Contains(resp.body, want) {
+					t.Errorf("page doesn't have %s", want)
+				}
+			}
+		})
+	}
+}
+
 func TestHomeNoAccount(t *testing.T) {
 	env := newTestEnv(t)
 	env.login(t)
@@ -229,6 +257,21 @@ func TestAnalysis(t *testing.T) {
 	if !f.Start.Equal(date("2026-11-01")) || !f.End.Equal(date("2026-11-05")) ||
 		!slices.Equal(f.Kinds, []string{"solo"}) || !slices.Equal(f.Usernames, []string{"amy"}) {
 		t.Errorf("Range got %+v, want the query's filter", f)
+	}
+}
+
+// The nav link from Home sends dates but no kinds
+func TestAnalysisFromNav(t *testing.T) {
+	env := newTestEnv(t)
+	env.login(t)
+	env.posts.Posts = []models.IGPost{{IGMediaID: "m1", Caption: "Summer drop", PostedAt: date("2026-11-02")}}
+
+	resp := env.get(t, "/analysis?start=2026-11-01&end=2026-11-05")
+	if !strings.Contains(resp.body, "Summer drop") {
+		t.Error("analysis page doesn't show the post")
+	}
+	if got := env.posts.Filter.Kinds; len(got) != 3 {
+		t.Errorf("Kinds = %v, want every kind", got)
 	}
 }
 
