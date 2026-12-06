@@ -129,14 +129,15 @@ func TestHomeCharts(t *testing.T) {
 		t, _ := time.Parse(time.DateOnly, s)
 		return t
 	}
+	n := 1234
 	buckets := []models.Bucket{
-		{Start: d("2026-11-02"), DayTotals: models.DayTotals{Days: 7, FollowerDays: 7, NewFollowers: 5, Views: 200, Interactions: 10}},
+		{Start: d("2026-11-02"), Followers: &n, DayTotals: models.DayTotals{Days: 7, FollowerDays: 7, NewFollowers: 5, Views: 200, Interactions: 10}},
 		{Start: d("2026-11-09")}, // nothing synced yet
 	}
 
 	charts := homeCharts(buckets, models.Week)
-	if len(charts) != 4 {
-		t.Fatalf("got %d charts, want 4", len(charts))
+	if len(charts) != 5 {
+		t.Fatalf("got %d charts, want 5", len(charts))
 	}
 	for _, c := range charts {
 		if !slices.Equal(c.Labels, []string{"Nov 2", "Nov 9"}) {
@@ -147,14 +148,38 @@ func TestHomeCharts(t *testing.T) {
 		}
 	}
 
-	want := map[string]float64{"Net followers": 5, "Views": 200, "Engagement": 10, "Engagement rate": 5}
+	want := map[string]float64{"Followers": 1234, "Net followers": 5, "Views": 200, "Engagement": 10, "Engagement rate": 5}
 	for _, c := range charts {
 		if c.Values[0] == nil || *c.Values[0] != want[c.Title] {
 			t.Errorf("%s = %v, want %v", c.Title, c.Values[0], want[c.Title])
 		}
 	}
 
+	wantTotals := []string{"1,234", "5", "200", "10", "5.0%"}
+	for i, c := range charts {
+		if c.Total != wantTotals[i] {
+			t.Errorf("%s total = %q, want %q", c.Title, c.Total, wantTotals[i])
+		}
+	}
+	if charts[1].Sign != 1 {
+		t.Errorf("net followers sign = %d, want 1", charts[1].Sign)
+	}
+
 	if got := bucketLabel(buckets[0], models.Month); got != "Nov" {
 		t.Errorf("month label = %q, want Nov", got)
+	}
+}
+
+func TestHomeChartsTotals(t *testing.T) {
+	lost := homeCharts([]models.Bucket{{DayTotals: models.DayTotals{FollowerDays: 1, NewFollowers: -1234}}}, models.Day)
+	if net := lost[1]; net.Total != "1,234" || net.Sign != -1 {
+		t.Errorf("net followers = %d %q, want -1 \"1,234\"", net.Sign, net.Total)
+	}
+
+	empty := homeCharts([]models.Bucket{{}}, models.Day)
+	for _, c := range empty {
+		if c.Total != "—" || c.Sign != 0 {
+			t.Errorf("%s with no data = %d %q, want 0 \"—\"", c.Title, c.Sign, c.Total)
+		}
 	}
 }

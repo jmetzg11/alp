@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"time"
 
 	"alp.jmetzg11/internal/models"
@@ -37,7 +38,15 @@ templ Home(username string, followers *int, start, end time.Time, unit models.Un
 		<div class="charts">
 			for _, c := range homeCharts(buckets, unit) {
 				<section class="card">
-					<h2>{ c.Title }</h2>
+					<h2>
+						if c.Sign > 0 {
+							<span class="up">+</span>
+						} else if c.Sign < 0 {
+							<span class="down">−</span>
+						}
+						<span class="total">{ c.Total }</span>
+						{ c.Title }
+					</h2>
 					<div class="chart">
 						<canvas data-chart={ templ.JSONString(c) } role="img" aria-label={ c.Title }></canvas>
 					</div>
@@ -51,6 +60,8 @@ templ Home(username string, followers *int, start, end time.Time, unit models.Un
 
 type lineChart struct {
 	Title   string     `json:"-"`
+	Total   string     `json:"-"` // for the whole range, shown above the chart
+	Sign    int        `json:"-"` // -1 or 1 for a total that can go either way
 	Labels  []string   `json:"labels"`
 	Values  []*float64 `json:"values"`
 	Percent bool       `json:"percent"`
@@ -58,16 +69,33 @@ type lineChart struct {
 
 func homeCharts(buckets []models.Bucket, unit models.Unit) []lineChart {
 	charts := []lineChart{
+		{Title: "Followers"},
 		{Title: "Net followers"},
 		{Title: "Views"},
 		{Title: "Engagement"},
 		{Title: "Engagement rate", Percent: true},
 	}
+	var sum models.DayTotals
+	var latest *int
 	for _, b := range buckets {
+		sum.Days += b.Days
+		sum.FollowerDays += b.FollowerDays
+		sum.NewFollowers += b.NewFollowers
+		sum.Views += b.Views
+		sum.Interactions += b.Interactions
+		if b.Followers != nil {
+			latest = b.Followers
+		}
+
+		var followers float64
+		if b.Followers != nil {
+			followers = float64(*b.Followers)
+		}
 		net, netOK := b.NetFollowers()
 		rate, rateOK := b.EngagementRate()
 		hasData := b.Days > 0
 		values := []*float64{
+			value(followers, b.Followers != nil),
 			value(float64(net), netOK),
 			value(float64(b.Views), hasData),
 			value(float64(b.Interactions), hasData),
@@ -78,7 +106,23 @@ func homeCharts(buckets []models.Bucket, unit models.Unit) []lineChart {
 			charts[i].Values = append(charts[i].Values, values[i])
 		}
 	}
+
+	net, netOK := sum.NetFollowers()
+	hasData := sum.Days > 0
+	charts[0].Total = count(latest)
+	charts[1].Total = orDash(commas(abs(net)), netOK)
+	charts[1].Sign = cmp.Compare(net, 0)
+	charts[2].Total = orDash(commas(sum.Views), hasData)
+	charts[3].Total = orDash(commas(sum.Interactions), hasData)
+	charts[4].Total = percent(sum.EngagementRate())
 	return charts
+}
+
+func orDash(s string, ok bool) string {
+	if !ok {
+		return "—"
+	}
+	return s
 }
 
 func bucketLabel(b models.Bucket, unit models.Unit) string {
@@ -93,4 +137,8 @@ func value(n float64, ok bool) *float64 {
 		return nil
 	}
 	return &n
+}
+
+func abs(n int) int {
+	return max(n, -n)
 }

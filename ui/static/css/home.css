@@ -45,6 +45,12 @@ h1 {
 	margin: 0;
 	font-size: 1rem;
 }
+.card h2 .up {
+	color: #2f9e44;
+}
+.card h2 .down {
+	color: #e03131;
+}
 /* Chart.js fills this box, so it needs a height and position */
 .chart {
 	position: relative;

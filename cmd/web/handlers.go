@@ -52,7 +52,7 @@ func (app *application) homeCSV(w http.ResponseWriter, r *http.Request) {
 	f := models.ParseHomeFilter(r.URL.Query(), days)
 
 	rows := [][]string{
-		{"Start", "End", "Net followers", "Views", "Engagement", "Engagement rate"},
+		{"Start", "End", "Followers", "Net followers", "Views", "Engagement", "Engagement rate"},
 	}
 	for _, b := range models.Buckets(days, f.Start, f.End, f.Unit) {
 		views, engagement := "", ""
@@ -63,6 +63,7 @@ func (app *application) homeCSV(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, []string{
 			b.Start.Format(time.DateOnly),
 			b.End.Format(time.DateOnly),
+			csvCount(b.Followers),
 			csvNet(b.NetFollowers()),
 			views,
 			engagement,

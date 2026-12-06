@@ -94,6 +94,7 @@ func (u Unit) start(t time.Time) time.Time {
 
 type Bucket struct {
 	Start, End time.Time
+	Followers  *int
 	DayTotals
 }
 
@@ -116,6 +117,15 @@ func Buckets(days []IGDailyStats, start, end time.Time, unit Unit) []Bucket {
 		}
 		buckets[i].add(d)
 	}
+
+	for _, p := range followerPoints(days) {
+		for j := range buckets {
+			if between(p.Date, buckets[j].Start, buckets[j].End) {
+				buckets[j].Followers = &p.Followers
+			}
+		}
+	}
+
 	return buckets
 }
 

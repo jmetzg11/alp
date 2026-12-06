@@ -212,16 +212,16 @@ func TestHomeCSV(t *testing.T) {
 	env.login(t)
 	env.stats.Days = []models.IGDailyStats{
 		{Date: date("2026-11-01"), Views: ptr(200), Interactions: ptr(5), NewFollowers: ptr(2)},
-		{Date: date("2026-11-02"), NewFollowers: ptr(-1)},
+		{Date: date("2026-11-02"), Followers: ptr(50), NewFollowers: ptr(-1)},
 		{Date: date("2026-11-03")},
 	}
 
 	resp := env.get(t, "/account-stats.csv?start=2026-11-01&end=2026-11-03&unit=day")
 	want := [][]string{
-		{"Start", "End", "Net followers", "Views", "Engagement", "Engagement rate"},
-		{"2026-11-01", "2026-11-01", "2", "200", "5", "2.50%"},
-		{"2026-11-02", "2026-11-02", "-1", "", "", ""},
-		{"2026-11-03", "2026-11-03", "", "", "", ""},
+		{"Start", "End", "Followers", "Net followers", "Views", "Engagement", "Engagement rate"},
+		{"2026-11-01", "2026-11-01", "51", "2", "200", "5", "2.50%"},
+		{"2026-11-02", "2026-11-02", "50", "-1", "", "", ""},
+		{"2026-11-03", "2026-11-03", "", "", "", "", ""},
 	}
 	if got := readCSV(t, resp); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("got %q, want %q", got, want)

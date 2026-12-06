@@ -146,6 +146,23 @@ func TestBuckets(t *testing.T) {
 	}
 }
 
+func TestBucketsFollowers(t *testing.T) {
+	days := []IGDailyStats{
+		{Date: date("2026-11-01"), NewFollowers: ptr(2)},
+		{Date: date("2026-11-02"), NewFollowers: ptr(3)},
+		{Date: date("2026-11-03"), Followers: ptr(100), NewFollowers: ptr(1)},
+	}
+
+	got := Buckets(days, date("2026-11-01"), date("2026-11-10"), Week)
+	want := []*int{ptr(96), ptr(100), nil} // Nov 1, Nov 2-8 (ends on Nov 3's count), Nov 9-10
+	for i, w := range want {
+		f := got[i].Followers
+		if (f == nil) != (w == nil) || (f != nil && *f != *w) {
+			t.Errorf("bucket %d followers = %v, want %v", i, f, w)
+		}
+	}
+}
+
 func TestBucketsDay(t *testing.T) {
 	got := Buckets(nil, date("2026-11-01"), date("2026-11-03"), Day)
 	if len(got) != 3 {
