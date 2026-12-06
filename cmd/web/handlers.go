@@ -19,7 +19,7 @@ func ping(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
-	account, ok := app.requireAccount(w, r)
+	_, ok := app.requireAccount(w, r)
 	if !ok {
 		return
 	}
@@ -39,7 +39,7 @@ func (app *application) home(w http.ResponseWriter, r *http.Request) {
 		app.serverError(w, r, err)
 		return
 	}
-	app.render(w, r, http.StatusOK, views.Home(account.Username, followers, f.Start, f.End, f.Unit, f.ActivePeriods, buckets, syncedAt))
+	app.render(w, r, http.StatusOK, views.Home(followers, f.Start, f.End, f.Unit, f.ActivePeriods, buckets, syncedAt))
 }
 
 func (app *application) homeCSV(w http.ResponseWriter, r *http.Request) {

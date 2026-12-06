@@ -8,17 +8,14 @@ import (
 )
 
 // Home is the Instagram overview. X and YouTube will get their own later.
-templ Home(username string, followers *int, start, end time.Time, unit models.Unit, periods []string, buckets []models.Bucket, syncedAt *time.Time) {
+templ Home(followers *int, start, end time.Time, unit models.Unit, periods []string, buckets []models.Bucket, syncedAt *time.Time) {
 	@Layout("Instagram", "home.css") {
 		@Nav("home", dateQuery(start, end))
 		<div class="title">
 			<h1>Instagram</h1>
-			<p class="subtitle">
-				{ "@" + username }
-				if followers != nil {
-					{ " · " + commas(*followers) + " followers" }
-				}
-			</p>
+			if followers != nil {
+				<p class="subtitle">{ commas(*followers) + " followers" }</p>
+			}
 		</div>
 		@SyncedAt(syncedAt, statsStaleAfter)
 		<form class="filters" method="get" action="/">

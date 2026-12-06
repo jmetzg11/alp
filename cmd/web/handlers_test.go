@@ -108,7 +108,7 @@ func TestHome(t *testing.T) {
 	if resp.status != http.StatusOK {
 		t.Fatalf("got %d, want 200", resp.status)
 	}
-	for _, want := range []string{"@alppouch", "1,234 followers", `value="2026-11-02"`} {
+	for _, want := range []string{"1,234 followers", `value="2026-11-02"`} {
 		if !strings.Contains(resp.body, want) {
 			t.Errorf("home page doesn't show %q", want)
 		}
