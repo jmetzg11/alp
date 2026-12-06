@@ -269,6 +269,50 @@ func TestPartners(t *testing.T) {
 	}
 }
 
+func TestPartnersBetween(t *testing.T) {
+	db := newTestDB(t)
+	m := &IGPostModel{DB: db}
+	ctx := t.Context()
+
+	_, err := m.Save(ctx, []IGPost{
+		{IGMediaID: "old", IGUserID: "me", Username: "alppouch", Permalink: "p", PostedAt: date("2026-10-20"),
+			Collabs: []IGPostCollab{{Username: "dan", AlpMadeInvite: true}}},
+		{IGMediaID: "m1", IGUserID: "me", Username: "alppouch", Permalink: "p", PostedAt: date("2026-11-01"),
+			Collabs: []IGPostCollab{{Username: "cat", AlpMadeInvite: true}, {Username: "amy", AlpMadeInvite: true}}},
+		// Late on the end day still counts
+		{IGMediaID: "m2", Username: "amy", Permalink: "p", PostedAt: date("2026-11-05").Add(23 * time.Hour),
+			Collabs: []IGPostCollab{{Username: "amy"}}},
+		{IGMediaID: "new", Username: "eve", Permalink: "p", PostedAt: date("2026-11-06"),
+			Collabs: []IGPostCollab{{Username: "eve"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		f    AnalysisFilter
+		want []string
+	}{
+		{"only partners in range, once each", AnalysisFilter{Start: date("2026-11-01"), End: date("2026-11-05")}, []string{"amy", "cat"}},
+		{"ignores the username filter", AnalysisFilter{Start: date("2026-11-01"), End: date("2026-11-05"), Usernames: []string{"amy"}},
+			[]string{"amy", "cat"}},
+		{"no posts in range", AnalysisFilter{Start: date("2026-11-02"), End: date("2026-11-04")}, nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := m.PartnersBetween(ctx, tt.f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestReelPartners(t *testing.T) {
 	db := newTestDB(t)
 	m := &IGPostModel{DB: db}

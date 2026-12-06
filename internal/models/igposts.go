@@ -59,6 +59,7 @@ type IGPostModelInterface interface {
 	Save(ctx context.Context, posts []IGPost) (newPosts int, err error)
 	Range(ctx context.Context, f AnalysisFilter, igUserID string) ([]IGPost, error)
 	Partners(ctx context.Context) ([]string, error)
+	PartnersBetween(ctx context.Context, f AnalysisFilter) ([]string, error)
 	ReelPartners(ctx context.Context, since time.Time) ([]PartnerReels, error)
 	SaveViews(ctx context.Context, mediaIDs []string, views []int) (int, error)
 	SavePhotos(ctx context.Context, posts []IGPost) (int, error)
@@ -192,9 +193,21 @@ func (m *IGPostModel) Range(ctx context.Context, f AnalysisFilter, igUserID stri
 	}), nil
 }
 
-// Partners lists everyone we've collabed with, either way.
 func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
 	rows, err := m.DB.Query(ctx, `SELECT DISTINCT username FROM ig_post_collabs ORDER BY username`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (m *IGPostModel) PartnersBetween(ctx context.Context, f AnalysisFilter) ([]string, error) {
+	rows, err := m.DB.Query(ctx, `
+		SELECT DISTINCT c.username
+		FROM ig_post_collabs c
+		JOIN ig_posts p ON p.id = c.post_id
+		WHERE p.posted_at >= $1 and p.posted_at < $2
+		ORDER BY c.username`, f.Start, f.End.AddDate(0, 0, 1))
 	if err != nil {
 		return nil, err
 	}

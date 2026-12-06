@@ -87,7 +87,7 @@ func (app *application) analysis(w http.ResponseWriter, r *http.Request) {
 
 	f := models.ParseAnalysisFilter(r.URL.Query())
 
-	partners, err := app.igPosts.Partners(r.Context())
+	partners, err := app.igPosts.PartnersBetween(r.Context(), f)
 	if err != nil {
 		app.serverError(w, r, err)
 		return

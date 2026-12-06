@@ -44,6 +44,10 @@ func (m *IGPostModel) Partners(ctx context.Context) ([]string, error) {
 	return m.PartnerNames, m.Err
 }
 
+func (m *IGPostModel) PartnersBetween(ctx context.Context, f models.AnalysisFilter) ([]string, error) {
+	return m.PartnerNames, m.Err
+}
+
 func (m *IGPostModel) ReelPartners(ctx context.Context, since time.Time) ([]models.PartnerReels, error) {
 	return m.Reels, m.Err
 }
